@@ -430,14 +430,11 @@ export class LabBoardEngine {
 
     if (this.phase === 'BOARD_IDLE' && !this.activeEntity) {
       if (target === 'about') {
-        if (this.reduced) { this.activateEntity('about'); return; }
         this.gesture = { type: 'hold_scan', entity: 'about', start: now, progress: 0, lastTickStep: 0 };
         this.audio.playHover();
       } else if (target === 'publications') {
-        if (this.reduced) { this.activateEntity('publications'); return; }
         this.gesture = { type: 'pull_blade', entity: 'publications', startX: event.clientX, startY: event.clientY, progress: 0, lastTickStep: 0 };
       } else if (target === 'projects') {
-        if (this.reduced) { this.activateEntity('projects'); return; }
         this.gesture = { type: 'lift_arm', entity: 'projects', startX: event.clientX, startY: event.clientY, progress: 0, lastTickStep: 0 };
       }
     }
@@ -622,10 +619,6 @@ export class LabBoardEngine {
     if (hit === 'contact') {
       // Contact Waypoint Flag: Rapid 3x Tap to hoist the flag up the telescopic mast (1/3 -> 2/3 -> 3/3)!
       const now = performance.now();
-      if (this.reduced) {
-        this.activateEntity('contact');
-        return;
-      }
       if (now - this.flagLastTapTime > FLAG_TAP_DECAY_MS) this.flagTaps = 0;
       this.flagTaps += 1;
       this.flagLastTapTime = now;
@@ -634,14 +627,14 @@ export class LabBoardEngine {
         this.activateEntity('contact');
       } else {
         this.audio.playWaypointReach();
-        this.nudge = { entity: 'contact', until: now + 1200 };
+        this.nudge = { entity: 'contact', until: now + 1400 };
       }
       return;
     }
 
     if (hit === 'notes') {
       const now = performance.now();
-      if (this.reduced || now - this.vrLastClickTime <= DOUBLE_CLICK_MS) {
+      if (now - this.vrLastClickTime <= DOUBLE_CLICK_MS) {
         this.vrLastClickTime = 0;
         this.activateEntity('notes');
       } else {
@@ -1085,6 +1078,8 @@ export class LabBoardEngine {
         this.drawGestureGauge(hud, center, this.gesture.progress, this.gesture.type === 'hold_scan');
       } else if (this.vrZoom > 0.05) {
         this.drawGestureGauge(hud, this.project(CENTERS.notes), this.vrZoom, false);
+      } else if (this.flagTaps > 0) {
+        this.drawGestureGauge(hud, this.project(CENTERS.contact), this.flagTaps / 3, false);
       }
     }
   }

@@ -712,11 +712,14 @@ export function createDualArm(baseMats: PaletteMaterials): AnimatedHardware {
   brace.position.set(0, 0.12, -0.18);
   benchGroup.add(brace);
 
-  // Target manipulation cube on the bench center
+  // Target manipulation cube on the bench center (exact z = 0 plane aligned with both arms!)
+  const CUBE_SIZE = 0.16;
+  const CUBE_HALF = CUBE_SIZE / 2;
+  const CUBE_REST_Y = 0.50;
   const cubeGroup = new THREE.Group();
-  cubeGroup.position.set(0, 0.485, 0.04);
-  const cubeMesh = new THREE.Mesh(new THREE.BoxGeometry(0.15, 0.15, 0.15), m.light);
-  const cubeAccent = new THREE.Mesh(new THREE.BoxGeometry(0.155, 0.035, 0.155), m.emissive);
+  cubeGroup.position.set(0, CUBE_REST_Y, 0);
+  const cubeMesh = new THREE.Mesh(new THREE.BoxGeometry(CUBE_SIZE, CUBE_SIZE, CUBE_SIZE), m.light);
+  const cubeAccent = new THREE.Mesh(new THREE.BoxGeometry(CUBE_SIZE + 0.006, 0.035, CUBE_SIZE + 0.006), m.emissive);
   cubeAccent.position.y = 0.055;
   cubeGroup.add(cubeMesh, cubeAccent);
   benchGroup.add(cubeGroup);
@@ -727,45 +730,53 @@ export function createDualArm(baseMats: PaletteMaterials): AnimatedHardware {
   graspRing.visible = false;
   benchGroup.add(graspRing);
 
-  // Twin articulated 6-DoF Franka/ALOHA arms mounted on left & right pedestals
+  // Twin articulated 6-DoF Franka/ALOHA arms solved with exact 2-link analytic IK so jaws physically clamp the cube!
+  const SHOULDER_X = 0.36;
+  const SHOULDER_Y = 0.52;
+  const L1 = 0.36;
+  const L2 = 0.34;
+  const PALM_DEPTH = 0.042; // Distance from wrist origin along local +Y to gripper palm inner face
+
   interface ArmRig { shoulder: THREE.Group; elbow: THREE.Group; wrist: THREE.Group; jawA: THREE.Mesh; jawB: THREE.Mesh; side: number }
   const arms: ArmRig[] = [];
 
   for (const side of [-1, 1]) {
-    const base = new THREE.Mesh(new THREE.CylinderGeometry(0.085, 0.10, 0.10, 10), m.mid);
-    base.position.set(side * 0.35, 0.46, -0.02);
+    const base = new THREE.Mesh(new THREE.CylinderGeometry(0.085, 0.10, 0.10, 8), m.mid);
+    base.position.set(side * SHOULDER_X, 0.46, 0);
     benchGroup.add(base);
 
     const shoulder = new THREE.Group();
-    shoulder.position.set(side * 0.35, 0.52, -0.02);
-    const shJoint = new THREE.Mesh(new THREE.CylinderGeometry(0.06, 0.06, 0.09, 10), m.dark);
+    shoulder.position.set(side * SHOULDER_X, SHOULDER_Y, 0);
+    const shJoint = new THREE.Mesh(new THREE.CylinderGeometry(0.06, 0.06, 0.09, 8), m.dark);
     shJoint.rotation.x = Math.PI / 2;
     shoulder.add(shJoint);
 
-    const upperArm = new THREE.Mesh(new THREE.BoxGeometry(0.075, 0.34, 0.07), m.primary);
-    upperArm.position.y = 0.17;
+    const upperArm = new THREE.Mesh(new THREE.BoxGeometry(0.075, L1, 0.07), m.primary);
+    upperArm.position.y = L1 / 2;
     shoulder.add(upperArm);
 
     const elbow = new THREE.Group();
-    elbow.position.y = 0.34;
-    const elJoint = new THREE.Mesh(new THREE.CylinderGeometry(0.052, 0.052, 0.085, 10), m.dark);
+    elbow.position.y = L1;
+    const elJoint = new THREE.Mesh(new THREE.CylinderGeometry(0.052, 0.052, 0.085, 8), m.dark);
     elJoint.rotation.x = Math.PI / 2;
     elbow.add(elJoint);
 
-    const forearm = new THREE.Mesh(new THREE.BoxGeometry(0.062, 0.30, 0.06), m.light);
-    forearm.position.y = 0.15;
+    const forearm = new THREE.Mesh(new THREE.BoxGeometry(0.062, L2, 0.06), m.light);
+    forearm.position.y = L2 / 2;
     elbow.add(forearm);
 
     const wrist = new THREE.Group();
-    wrist.position.y = 0.30;
-    const flange = new THREE.Mesh(new THREE.BoxGeometry(0.09, 0.04, 0.09), m.mid);
+    wrist.position.y = L2;
+    const flange = new THREE.Mesh(new THREE.BoxGeometry(0.095, PALM_DEPTH, 0.17), m.mid);
+    flange.position.y = PALM_DEPTH / 2;
     wrist.add(flange);
 
-    const jawGeo = new THREE.BoxGeometry(0.022, 0.095, 0.032);
+    // Parallel gripper fingers extending straight along wrist +Y to wrap & clamp the front/back faces of the cube!
+    const jawGeo = new THREE.BoxGeometry(0.036, 0.095, 0.032);
     const jawA = new THREE.Mesh(jawGeo, m.emissive);
     const jawB = new THREE.Mesh(jawGeo, m.emissive);
-    jawA.position.set(0, 0.06, 0.035);
-    jawB.position.set(0, 0.06, -0.035);
+    jawA.position.set(0, PALM_DEPTH + 0.038, CUBE_HALF + 0.016);
+    jawB.position.set(0, PALM_DEPTH + 0.038, -(CUBE_HALF + 0.016));
     wrist.add(jawA, jawB);
 
     elbow.add(wrist);
@@ -777,6 +788,21 @@ export function createDualArm(baseMats: PaletteMaterials): AnimatedHardware {
   enableShadows(root, true, true);
   graspRing.castShadow = false;
 
+  const solveArmIK = (wristAbsX: number, wristY: number): { a1: number; a2: number } => {
+    const u = SHOULDER_X - wristAbsX; // positive = inward toward cube center (x = 0)
+    const v = wristY - SHOULDER_Y;    // positive = upward
+    const minD = Math.abs(L1 - L2) + 0.01;
+    const maxD = L1 + L2 - 0.01;
+    const d = clamp(Math.hypot(u, v), minD, maxD);
+    const phi = Math.atan2(u, v);
+    const cosAlpha = clamp((L1 * L1 + d * d - L2 * L2) / (2 * L1 * d), -1, 1);
+    const alpha = Math.acos(cosAlpha);
+    const cosBeta = clamp((L1 * L1 + L2 * L2 - d * d) / (2 * L1 * L2), -1, 1);
+    const a1 = phi - alpha;
+    const a2 = Math.PI - Math.acos(cosBeta);
+    return { a1, a2 };
+  };
+
   const setHover = createHoverHelper(root);
   return {
     root,
@@ -784,46 +810,46 @@ export function createDualArm(baseMats: PaletteMaterials): AnimatedHardware {
     update(pose, hovered) {
       setHover(hovered);
       const t = pose.time * 0.001;
-      const reach = pose.armReach; // 0 -> 1 reach down to cube
-      const grip = pose.grip;      // 0 -> 1 close jaws
-      const liftFrac = clamp(pose.lift / 8); // 0 -> 1 lift cube smoothly
+      const reach = pose.armReach; // 0 -> 1 reach down to flank the cube
+      const grip = pose.grip;      // 0 -> 1 clamp jaws directly onto cube faces
+      const liftFrac = clamp(pose.lift / 8); // 0 -> 1 lift cube while clamped
 
-      // Subtle stabilization tremor when holding cube aloft
-      const tremor = pose.mode === 'hold' ? Math.sin(t * 4.5) * 0.012 : 0;
+      const tremor = pose.mode === 'hold' ? Math.sin(t * 4.2) * 0.008 : 0;
 
-      // Inward-arching bimanual kinematics:
-      // Left arm (side = -1) leans slightly outward (+z), elbow bends INWARD (-z -> negative) toward center cube!
-      // Right arm (side = +1) leans slightly outward (-z), elbow bends INWARD (+z -> positive) toward center cube!
-      const shOutIdle = 0.24;
-      const shOutReach = 0.14;
-      const shOutLift = 0.22;
-      const shOut = liftFrac > 0 ? lerp(shOutReach, shOutLift, liftFrac) : lerp(shOutIdle, shOutReach, reach);
+      // Cube height rises ONLY while physically clamped by both arms
+      const cubeY = CUBE_REST_Y + liftFrac * 0.25 + (liftFrac > 0.1 ? tremor : 0);
+      cubeGroup.position.set(0, cubeY, 0);
+      cubeGroup.rotation.y = 0; // Keep cube faces flush with parallel gripper pads!
 
-      const elInIdle = 1.15;
-      const elInReach = 1.72;
-      const elInLift = 1.24;
-      const elIn = liftFrac > 0 ? lerp(elInReach, elInLift, liftFrac) : lerp(elInIdle, elInReach, reach);
+      // Exact wrist target coordinates:
+      // - Idle: parked gracefully above & wide of the cube (wristAbsX = 0.275, y = 0.80)
+      // - Reach (grip=0): converged right beside the cube faces with open jaws
+      // - Clamped (grip=1): gripper palm sits FLUSH against x = ±CUBE_HALF while jaws pinch z = ±CUBE_HALF!
+      const clampedX = CUBE_HALF + PALM_DEPTH;
+      const preGraspX = clampedX + 0.065;
+      const idleX = 0.275;
+      const idleY = hovered ? 0.74 : 0.80;
 
-      const jawSpread = lerp(hovered ? 0.048 : 0.036, 0.018, grip);
+      const reachX = lerp(idleX, preGraspX, reach);
+      const wristAbsX = lerp(reachX, clampedX, grip);
+      const wristY = lerp(idleY, cubeY, reach);
+
+      const { a1, a2 } = solveArmIK(wristAbsX, wristY);
+      const jawSpread = lerp(hovered ? CUBE_HALF + 0.062 : CUBE_HALF + 0.052, CUBE_HALF + 0.014, grip);
 
       arms.forEach(arm => {
-        // Outward shoulder tilt then strong inward elbow fold toward the cube at x = 0!
-        arm.shoulder.rotation.z = -arm.side * (shOut + tremor);
-        arm.elbow.rotation.z = arm.side * (elIn - tremor * 1.2);
-        arm.wrist.rotation.z = arm.side * (Math.PI / 2 - (elIn - shOut));
+        arm.shoulder.rotation.z = arm.side * a1;
+        arm.elbow.rotation.z = arm.side * a2;
+        // Keep parallel gripper strictly horizontal pointing inward onto the cube faces!
+        arm.wrist.rotation.z = arm.side * (Math.PI / 2 - (a1 + a2));
         arm.jawA.position.z = jawSpread;
         arm.jawB.position.z = -jawSpread;
       });
 
-      // Lift cube cleanly centered between the closed parallel grippers
-      cubeGroup.position.y = 0.485 + liftFrac * 0.24 + tremor * 0.5;
-      cubeGroup.rotation.y = liftFrac * 0.28 + (pose.mode === 'hold' ? Math.sin(t * 1.8) * 0.05 : 0);
-
-      // Brief crisp latch flash right when gripper closes
       const flash = grip > 0.65 && liftFrac < 0.35;
       graspRing.visible = flash;
       if (flash) {
-        graspRing.position.set(0, cubeGroup.position.y, 0.04);
+        graspRing.position.set(0, cubeY, 0);
         const s = 1 + (1 - liftFrac) * 0.35;
         graspRing.scale.set(s, s, 1);
       }
@@ -1047,8 +1073,8 @@ export function createWaypointFlag(baseMats: PaletteMaterials): AnimatedHardware
       const t = pose.time * 0.001;
       const active = pose.amount;
 
-      // Telescope mast upward & unfurl flag
-      upperGroup.position.y = 0.72 + active * 0.24 + (hovered && active < 0.05 ? 0.05 : 0);
+      // Telescope mast upward in clear steps (1/3 -> 2/3 -> 3/3) & unfurl flag
+      upperGroup.position.y = 0.56 + active * 0.42 + (hovered && active < 0.05 ? 0.04 : 0);
       flagPivot.scale.set(lerp(0.62, 1.08, active), 1, 1);
       orb.rotation.y = t * (1.2 + active * 3.0);
 
