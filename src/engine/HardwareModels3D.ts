@@ -367,8 +367,9 @@ export interface RoamingDogHandle {
     yaw: number;
     trotting: boolean;
     gaitPhase: number;
-    scanning: boolean;
+    resting: boolean;
     greetBounce: number;
+    diveProgress: number;
     hovered: boolean;
     time: number;
   }): void;
@@ -416,13 +417,6 @@ export function createRoamingQuadruped(baseMats: PaletteMaterials): RoamingDogHa
   const lidarGlow = new THREE.Mesh(new THREE.CylinderGeometry(0.093, 0.093, 0.028, 12), m.emissive);
   lidarGlow.position.set(0.18, 0.21, 0);
   torsoGroup.add(lidarGlow);
-
-  // Sweeping LiDAR wedge during pause/scan
-  const lidarArc = new THREE.Mesh(new THREE.RingGeometry(0.20, 0.72, 16, 1, -0.5, 1.0), m.holo);
-  lidarArc.rotation.x = -Math.PI / 2;
-  lidarArc.position.set(0.18, 0.215, 0);
-  lidarArc.visible = false;
-  torsoGroup.add(lidarArc);
 
   interface LegRig { hip: THREE.Group; knee: THREE.Group; side: number; front: number }
   const legs: LegRig[] = [];
@@ -480,40 +474,38 @@ export function createRoamingQuadruped(baseMats: PaletteMaterials): RoamingDogHa
   bodyRoot.add(dustGroup);
 
   enableShadows(root, true, true);
-  lidarArc.castShadow = false;
   dustGroup.traverse(o => { if (o instanceof THREE.Mesh) o.castShadow = false; });
 
   const setHover = createHoverHelper(root);
   return {
     root,
-    updateRoaming({ x, z, yaw, trotting, gaitPhase, scanning, greetBounce, hovered, time }) {
+    updateRoaming({ x, z, yaw, trotting, gaitPhase, resting, greetBounce, diveProgress, hovered, time }) {
       setHover(hovered);
-      root.position.set(x, 0, z);
+      const dive = clamp(diveProgress);
+      const diveArcY = dive > 0 ? Math.sin(Math.min(1, dive * 2.2) * Math.PI) * 0.28 - dive * dive * 1.45 : 0;
+      const diveScale = dive > 0.35 ? Math.max(0.05, 1 - (dive - 0.35) / 0.65) : 1;
+      root.position.set(x, diveArcY, z);
+      root.scale.setScalar(1.08 * diveScale);
       bodyRoot.rotation.y = yaw;
 
       const t = time * 0.001;
       const gait = trotting ? Math.sin(gaitPhase) : 0;
       const breath = Math.sin(t * 3.0) * 0.012;
       const trotHop = trotting ? Math.abs(gait) * 0.045 : 0;
-      const crouch = scanning ? 0.06 : 0;
+      const crouch = resting && dive <= 0 ? 0.055 : 0;
 
       torsoGroup.position.y = 0.45 + breath + trotHop + greetBounce * 0.16 - crouch;
-      torsoGroup.rotation.z = greetBounce > 0.05 ? 0.14 * greetBounce : scanning ? -0.06 : 0;
+      torsoGroup.rotation.z = dive > 0 ? -dive * 0.92 : greetBounce > 0.05 ? 0.14 * greetBounce : resting ? -0.05 : 0;
 
       legs.forEach(leg => {
         const pairSign = leg.front * leg.side;
         const swing = trotting ? gait * pairSign * 0.54 : 0;
-        const kneeBend = trotting ? Math.max(0, gait * pairSign) * 0.56 : scanning ? 0.30 : 0;
-        leg.hip.rotation.z = 0.12 + swing - (scanning ? 0.15 : 0);
+        const kneeBend = trotting ? Math.max(0, gait * pairSign) * 0.56 : resting ? 0.26 : 0;
+        leg.hip.rotation.z = 0.12 + swing - (resting ? 0.14 : 0) + dive * 0.35;
         leg.knee.rotation.z = -0.26 - kneeBend;
       });
 
-      lidarArc.visible = scanning || hovered || greetBounce > 0.05;
-      if (lidarArc.visible) {
-        lidarArc.rotation.z = Math.sin(t * 3.4) * 0.65;
-      }
-
-      dustGroup.visible = trotting;
+      dustGroup.visible = trotting && dive <= 0.05;
       if (trotting) {
         dusts.forEach((d, i) => {
           const p = (t * 4.5 + i * 0.19) % 1;
@@ -634,7 +626,6 @@ export function createQuadruped(baseMats: PaletteMaterials): AnimatedHardware {
   root.add(dustGroup);
 
   enableShadows(root, true, true);
-  lidarArc.castShadow = false;
   dustGroup.traverse(o => { if (o instanceof THREE.Mesh) o.castShadow = false; });
 
   const setHover = createHoverHelper(root);

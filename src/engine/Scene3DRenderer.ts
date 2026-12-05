@@ -184,8 +184,9 @@ export interface RoamingDogState {
   yaw: number;
   trotting: boolean;
   gaitPhase: number;
-  scanning: boolean;
+  resting: boolean;
   greetBounce: number;
+  diveProgress: number;
   hovered: boolean;
 }
 
@@ -258,8 +259,8 @@ export class Scene3DRenderer {
     keyLight.castShadow = true;
     keyLight.shadow.mapSize.set(1024, 1024);
     keyLight.shadow.camera.near = 1;
-    keyLight.shadow.camera.far = 60;
-    const sc = 15;
+    keyLight.shadow.camera.far = 70;
+    const sc = 19;
     keyLight.shadow.camera.left = -sc;
     keyLight.shadow.camera.right = sc;
     keyLight.shadow.camera.top = sc;
@@ -392,12 +393,12 @@ export class Scene3DRenderer {
     tex.minFilter = THREE.NearestFilter;
     tex.wrapS = THREE.RepeatWrapping;
     tex.wrapT = THREE.RepeatWrapping;
-    tex.repeat.set(28, 28); // 56x56 world blocks -> fills 100% viewport even at max pan!
+    tex.repeat.set(36, 36); // 72x72 world blocks -> spans 100% viewport even at max outer wing pan!
     tex.offset.set(0.25, 0.25);
     tex.needsUpdate = true;
 
     const plane = new THREE.Mesh(
-      new THREE.PlaneGeometry(56, 56),
+      new THREE.PlaneGeometry(72, 72),
       new THREE.MeshLambertMaterial({ map: tex }),
     );
     plane.rotation.x = -Math.PI / 2;
@@ -410,12 +411,12 @@ export class Scene3DRenderer {
     const ringMat = new THREE.MeshBasicMaterial({ color: 0x0000aa, side: THREE.DoubleSide });
     const bayMat = new THREE.MeshBasicMaterial({ color: 0x000090, side: THREE.DoubleSide });
 
-    const innerRing = new THREE.Mesh(new THREE.RingGeometry(1.62, 1.69, 48), ringMat);
+    const innerRing = new THREE.Mesh(new THREE.RingGeometry(1.75, 1.82, 48), ringMat);
     innerRing.rotation.x = -Math.PI / 2;
     innerRing.position.y = 0.015;
     this.floorGroup.add(innerRing);
 
-    const outerRing = new THREE.Mesh(new THREE.RingGeometry(4.65, 4.72, 64), laneMat);
+    const outerRing = new THREE.Mesh(new THREE.RingGeometry(6.25, 6.33, 72), laneMat);
     outerRing.rotation.x = -Math.PI / 2;
     outerRing.position.y = 0.014;
     this.floorGroup.add(outerRing);
@@ -423,7 +424,7 @@ export class Scene3DRenderer {
     // Subtle gold dashed navigation runway markers radiating along X and Z lab axes
     const dashGeoX = new THREE.PlaneGeometry(0.42, 0.08);
     const dashGeoZ = new THREE.PlaneGeometry(0.08, 0.42);
-    for (let k = -7; k <= 7; k++) {
+    for (let k = -9; k <= 9; k++) {
       if (Math.abs(k) <= 1) continue;
       const dx = new THREE.Mesh(dashGeoX, laneMat);
       dx.rotation.x = -Math.PI / 2;
@@ -569,7 +570,7 @@ export class Scene3DRenderer {
       }
     }
 
-    this.roamingDog.root.visible = !params.activeEntity && params.focus < 0.35;
+    this.roamingDog.root.visible = !params.activeEntity && params.focus < 0.35 && params.dog.diveProgress < 0.99;
     if (this.roamingDog.root.visible) {
       this.roamingDog.updateRoaming({
         ...params.dog,

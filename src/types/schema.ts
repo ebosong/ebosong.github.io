@@ -2,7 +2,7 @@ export type Locale = 'en' | 'zh';
 export interface LocalizedText { en: string; zh: string }
 export type EntityId = 'about' | 'publications' | 'projects' | 'notes' | 'contact';
 export type HardwareId = 'sensor' | 'gpu' | 'dog' | 'arms' | 'vr' | 'flag';
-export type EnginePhase = 'BOARD_IDLE' | 'BOARD_PANNING' | 'ENTITY_ACTIVATING' | 'ENTITY_ACTIVE' | 'ARTICLE_READING' | 'ENTITY_RETURNING' | 'HATCH_OPENING' | 'ABYSS_DESCENDING' | 'ABYSS_ACTIVE';
+export type EnginePhase = 'BOARD_IDLE' | 'BOARD_PANNING' | 'ENTITY_ACTIVATING' | 'ENTITY_ACTIVE' | 'ARTICLE_READING' | 'ENTITY_RETURNING' | 'HATCH_OPENING' | 'DOG_ENTERING_HATCH' | 'ABYSS_DESCENDING' | 'ABYSS_ACTIVE';
 export interface Point { x: number; y: number }
 export interface GridPoint { gx: number; gy: number }
 export interface Route { locale: Locale; entity: EntityId | null; article: string | null }

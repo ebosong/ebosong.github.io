@@ -7,7 +7,8 @@ export function PixelHeadingCanvas({ text }: { text: string }) {
     let alive = true;
     const draw = () => {
       if (!alive || !ref.current) return;
-      const sprite = pixelText(text, 18, undefined, 'serif');
+      // Use crisp native 16px Silkscreen grid for Latin headings (zero blurry serif curves!) & crisp binary CJK for zh
+      const sprite = pixelText(text, 16, undefined, 'pixel');
       const canvas = ref.current;
       canvas.width = sprite.width;
       canvas.height = sprite.height;

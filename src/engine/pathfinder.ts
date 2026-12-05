@@ -18,7 +18,7 @@ export function findPath(start: GridPoint, goal: GridPoint, blocked: ReadonlySet
     closed.add(ck);
     for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
       const next = { gx: current.gx + dx, gy: current.gy + dy }, nk = key(next);
-      if (Math.abs(next.gx) > 7 || Math.abs(next.gy) > 7 || (blocked.has(nk) && nk !== key(b)) || closed.has(nk)) continue;
+      if (Math.abs(next.gx) > 9 || Math.abs(next.gy) > 9 || (blocked.has(nk) && nk !== key(b)) || closed.has(nk)) continue;
       const nextCost = cost.get(ck)! + 1;
       if (nextCost < (cost.get(nk) ?? Infinity)) { cost.set(nk, nextCost); came.set(nk, current); open.push(next); }
     }

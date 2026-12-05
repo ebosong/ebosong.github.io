@@ -27,6 +27,7 @@ export default function App() {
   const [fallback, setFallback] = useState(false);
   const board = useRef<HTMLCanvasElement>(null);
   const hud = useRef<HTMLCanvasElement>(null);
+  const labelLayer = useRef<HTMLDivElement>(null);
   const engine = useRef<LabBoardEngine | null>(null);
   const [audio] = useState(() => new SynthAudio(readPreference('embodied_muted') === 'true'));
   const locale = route.locale;
@@ -64,7 +65,7 @@ export default function App() {
     window.addEventListener('popstate', sync);
     navigate(routeRef.current, true);
     try {
-      const instance = new LabBoardEngine(board.current!, hud.current!, routeRef.current.locale, audio, {
+      const instance = new LabBoardEngine(board.current!, hud.current!, labelLayer.current, routeRef.current.locale, audio, {
         entityActivated: id => {
           setActive(id);
           setReady(null);
@@ -171,6 +172,7 @@ export default function App() {
         }
       />
       <canvas id="hud-canvas" ref={hud} className="pixel-canvas" aria-hidden="true" />
+      <div id="label-layer" ref={labelLayer} className="label-layer" aria-hidden="true" />
 
       {isBoard && (
         <header className="site-mark">

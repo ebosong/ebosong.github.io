@@ -20,7 +20,7 @@ import {
   type LabPropId,
 } from './constants';
 import { gridToScreen, hitDiamond, hitHardware } from './isoMath';
-import { clearTextCache, pixelText } from './pixelText';
+import { clearTextCache } from './pixelText';
 import { findPath } from './pathfinder';
 import { line, rect } from './pixels';
 import type { SynthAudio } from './audio';
@@ -79,12 +79,30 @@ const PULL_BLADE_PX = 42;
 const LIFT_ARM_PX = 40;
 const DOUBLE_CLICK_MS = 380;
 const PROP_ANIM_MS = 1450;
+const DOG_DIVE_MS = 380;
+
+// Build blocked obstacle grid cells around all 5 hardware pedestals & 6 lab props so Go2 NEVER clips them!
+function buildObstacleSet(includeHatch: boolean): Set<string> {
+  const blocked = new Set<string>();
+  for (const h of HARDWARE) blocked.add(`${h.grid.gx},${h.grid.gy}`);
+  for (const p of LAB_PROPS) blocked.add(`${p.grid.gx},${p.grid.gy}`);
+  if (includeHatch) blocked.add(`${HATCH.gx},${HATCH.gy}`);
+  return blocked;
+}
+
+const OBSTACLES_WITH_HATCH = buildObstacleSet(true);
+const OBSTACLES_NO_HATCH = buildObstacleSet(false);
 
 export class LabBoardEngine {
   phase: EnginePhase = 'BOARD_IDLE';
   activeEntity: EntityId | null = null;
   private scene3d: Scene3DRenderer;
   private hud: CanvasRenderingContext2D;
+  private labelLayer: HTMLElement | null;
+  private entityLabelEls = new Map<EntityId, { wrap: HTMLDivElement; title: HTMLDivElement; hint: HTMLDivElement }>();
+  private dogBubbleEl: HTMLDivElement | null = null;
+  private propBubbleEls = new Map<LabPropId, HTMLDivElement>();
+
   private locale: Locale;
   private camera: Point = { ...DEFAULT_CAMERA };
   private savedCamera: Point = { ...DEFAULT_CAMERA };
@@ -107,33 +125,33 @@ export class LabBoardEngine {
   private reduced = this.motion.matches;
   private hasPanned = false;
 
-  // Distinct per-hardware interactive gesture state
   private gesture: ActiveGesture | null = null;
   private vrZoom = 0;
   private vrLastWheelTime = 0;
   private vrLastClickTime = 0;
   private nudge: { entity: EntityId; until: number } | null = null;
-
-  // Interactive lab Easter-egg prop states
   private propAnim = new Map<LabPropId, { start: number; bubbleUntil: number; clicks: number }>();
 
-  // Autonomous roaming Unitree Go2 lab companion state
+  // Autonomous roaming Unitree Go2 with obstacle-free A* pathfinding & hatch dive sequence
   private dog = {
-    x: 1.35,
-    z: -0.35,
+    x: 1.1,
+    z: 1.0,
     yaw: Math.PI * 0.72,
-    targetX: 1.6,
-    targetZ: 1.5,
-    mode: 'patrol' as 'patrol' | 'scan',
-    scanUntil: 0,
+    path: [] as GridPoint[],
+    mode: 'patrol' as 'patrol' | 'rest' | 'enter_hatch' | 'diving',
+    restUntil: 0,
     gaitPhase: 0,
     greetUntil: 0,
     bubbleUntil: 0,
+    bubbleText: '' as string,
+    diveStart: 0,
+    diveProgress: 0,
   };
 
   constructor(
     private board: HTMLCanvasElement,
     private hudCanvas: HTMLCanvasElement,
+    labelLayer: HTMLElement | null,
     locale: Locale,
     private audio: SynthAudio,
     private callbacks: EngineCallbacks,
@@ -141,6 +159,7 @@ export class LabBoardEngine {
     const hud = hudCanvas.getContext('2d');
     if (!hud) throw new Error('HUD 2D Canvas is unavailable');
     this.hud = hud;
+    this.labelLayer = labelLayer;
     this.locale = locale;
 
     const w = Math.max(160, Math.floor(window.innerWidth / 2));
@@ -149,8 +168,10 @@ export class LabBoardEngine {
     this.board.height = this.hudCanvas.height = h;
     this.hud.imageSmoothingEnabled = false;
 
+    this.initDomLabels();
     this.scene3d = new Scene3DRenderer(board, w, h);
     this.pointer = { x: w / 2, y: h / 2 };
+    this.pickNextDogPath();
 
     board.addEventListener('pointerdown', this.pointerDown);
     board.addEventListener('pointermove', this.pointerMove);
@@ -167,6 +188,32 @@ export class LabBoardEngine {
 
     this.setPhase('BOARD_IDLE');
     this.frame = requestAnimationFrame(this.tick);
+  }
+
+  private initDomLabels(): void {
+    if (!this.labelLayer) return;
+    this.labelLayer.innerHTML = '';
+    for (const id of Object.keys(CENTERS) as EntityId[]) {
+      const wrap = document.createElement('div');
+      wrap.className = 'world-label';
+      const hint = document.createElement('div');
+      hint.className = 'world-hint';
+      const title = document.createElement('div');
+      title.className = 'world-title';
+      wrap.append(hint, title);
+      this.labelLayer.appendChild(wrap);
+      this.entityLabelEls.set(id, { wrap, title, hint });
+    }
+    this.dogBubbleEl = document.createElement('div');
+    this.dogBubbleEl.className = 'world-bubble';
+    this.labelLayer.appendChild(this.dogBubbleEl);
+
+    for (const def of LAB_PROPS) {
+      const el = document.createElement('div');
+      el.className = 'world-bubble';
+      this.labelLayer.appendChild(el);
+      this.propBubbleEls.set(def.id, el);
+    }
   }
 
   private setPhase(phase: EnginePhase): void {
@@ -188,7 +235,7 @@ export class LabBoardEngine {
   }
 
   activateEntity(id: EntityId): void {
-    if (this.phase.startsWith('ABYSS')) this.exitAbyss();
+    if (this.phase.startsWith('ABYSS') || this.phase === 'DOG_ENTERING_HATCH') this.exitAbyss();
     if (this.activeEntity === id && this.phase !== 'ENTITY_RETURNING') return;
     if (this.activeEntity) {
       this.pending = id;
@@ -264,7 +311,7 @@ export class LabBoardEngine {
   }
 
   resetCam(): void {
-    if (this.activeEntity || this.phase.startsWith('ABYSS')) return;
+    if (this.activeEntity || this.phase.startsWith('ABYSS') || this.phase === 'DOG_ENTERING_HATCH') return;
     this.velocity = { x: 0, y: 0 };
     this.tween = { from: { ...this.camera }, to: { ...DEFAULT_CAMERA }, start: performance.now(), duration: this.reduced ? 0 : 380 };
   }
@@ -277,7 +324,14 @@ export class LabBoardEngine {
   }
 
   exitAbyss(): void {
-    if (!this.phase.startsWith('ABYSS')) return;
+    if (!this.phase.startsWith('ABYSS') && this.phase !== 'DOG_ENTERING_HATCH') return;
+    // Pop Go2 cleanly back out beside the open hatch ready to patrol again!
+    this.dog.x = HATCH.gx + 1.0;
+    this.dog.z = HATCH.gy - 0.6;
+    this.dog.diveProgress = 0;
+    this.dog.mode = 'patrol';
+    this.dog.bubbleText = '';
+    this.pickNextDogPath();
     this.setPhase('BOARD_IDLE');
     this.callbacks.hatchEntered(false);
     this.audio.playStandbyReturn();
@@ -309,9 +363,9 @@ export class LabBoardEngine {
       const base = this.project(hardware.grid);
       if (hitHardware(point, base, padding)) return hardware.entity;
     }
-    if (!this.activeEntity) {
+    if (!this.activeEntity && this.phase === 'BOARD_IDLE') {
       const dogBase = this.project({ gx: this.dog.x, gy: this.dog.z });
-      if (hitHardware(point, dogBase, padding)) return 'dog';
+      if (this.dog.diveProgress < 0.1 && hitHardware(point, dogBase, padding)) return 'dog';
       for (const prop of [...LAB_PROPS].reverse()) {
         const base = this.project(prop.grid);
         if (hitHardware(point, base, padding - 4)) return prop.id;
@@ -366,7 +420,6 @@ export class LabBoardEngine {
     this.velocity = { x: 0, y: 0 };
     this.board.setPointerCapture(event.pointerId);
 
-    // Start hardware-specific tactile gestures on BOARD_IDLE!
     if (this.phase === 'BOARD_IDLE' && !this.activeEntity) {
       if (target === 'about') {
         if (this.reduced) { this.activateEntity('about'); return; }
@@ -386,18 +439,13 @@ export class LabBoardEngine {
     if (!event.isPrimary) return;
     this.pointer = this.pointerPoint(event);
 
-    // Handle active physical hardware drag/hold gestures (instead of panning the board!)
     if (this.down && this.gesture && this.phase === 'BOARD_IDLE') {
       const dx = event.clientX - this.down.x;
       const dy = event.clientY - this.down.y;
 
       if (this.gesture.type === 'hold_scan') {
-        // Cancel hold if pointer wanders too far away
-        if (Math.hypot(dx, dy) > 28) {
-          this.gesture = null;
-        }
+        if (Math.hypot(dx, dy) > 28) this.gesture = null;
       } else if (this.gesture.type === 'pull_blade') {
-        // Pull GPU compute blade outward along down-right rail (generously accepts right/down pull)
         const railPull = Math.max(0, dx * 0.65 + dy * 0.75, Math.hypot(dx, dy) * 0.55);
         this.gesture.progress = clamp(railPull / PULL_BLADE_PX);
         const step = Math.floor(this.gesture.progress * 4);
@@ -411,7 +459,6 @@ export class LabBoardEngine {
           return;
         }
       } else if (this.gesture.type === 'lift_arm') {
-        // Pull upward to grasp and lift the golden target cube with ALOHA dual arms
         const upPull = Math.max(0, -dy, Math.hypot(dx, dy) * 0.45 * (dy < 4 ? 1 : 0));
         this.gesture.progress = clamp(upPull / LIFT_ARM_PX);
         const step = Math.floor(this.gesture.progress * 4);
@@ -429,7 +476,6 @@ export class LabBoardEngine {
       return;
     }
 
-    // Standard open-lab camera panning when dragging on empty floor / non-drag hardware
     if (this.down && !this.activeEntity && (this.phase === 'BOARD_IDLE' || this.phase === 'BOARD_PANNING')) {
       const distance = Math.hypot(event.clientX - this.down.x, event.clientY - this.down.y);
       if (distance > DRAG_THRESHOLD && this.phase !== 'BOARD_PANNING') {
@@ -458,7 +504,7 @@ export class LabBoardEngine {
       if (this.hover !== hovered) {
         this.hover = hovered;
         this.callbacks.entityHovered?.(isEntity(hovered) ? hovered : null);
-        this.path = isEntity(hovered) ? findPath(this.previousGoal, CENTERS[hovered]) : [];
+        this.path = isEntity(hovered) ? findPath(this.previousGoal, CENTERS[hovered], OBSTACLES_WITH_HATCH) : [];
         if (hovered) this.audio.playHover();
       }
     }
@@ -481,13 +527,11 @@ export class LabBoardEngine {
     if (performance.now() - this.down.lastTime > 90) this.velocity = { x: 0, y: 0 };
     this.releaseCapture(event.pointerId);
 
-    // Finalize partial pull/hold gestures
     if (activeGesture) {
       if ((activeGesture.type === 'pull_blade' || activeGesture.type === 'lift_arm') && activeGesture.progress >= 0.70) {
         this.activateEntity(activeGesture.entity);
         return;
       }
-      // Released too early / quick tap -> gently teach the hardware-specific gesture!
       this.triggerNudge(activeGesture.entity);
       return;
     }
@@ -500,7 +544,6 @@ export class LabBoardEngine {
 
     const hit = this.hit(this.pointerPoint(event));
 
-    // Clicking active hardware returns to the lab
     if (this.activeEntity && hit === this.activeEntity) {
       this.returnEntity();
       return;
@@ -512,8 +555,9 @@ export class LabBoardEngine {
       const now = performance.now();
       this.dog.greetUntil = now + 520;
       this.dog.bubbleUntil = now + 1700;
+      this.dog.bubbleText = '';
       this.dog.mode = 'patrol';
-      this.pickNextDogWaypoint();
+      this.pickNextDogPath();
       this.audio.playQuadrupedTrot();
       return;
     }
@@ -523,12 +567,11 @@ export class LabBoardEngine {
       const prev = this.propAnim.get(hit);
       this.propAnim.set(hit, { start: now, bubbleUntil: now + 1850, clicks: (prev?.clicks ?? 0) + 1 });
       if (hit === 'charger') {
-        // Clicking the charging dock actually summons the roaming Unitree Go2 over to charge!
         const def = LAB_PROPS.find(p => p.id === 'charger')!;
         this.dog.mode = 'patrol';
-        this.dog.targetX = def.grid.gx;
-        this.dog.targetZ = def.grid.gy - 0.85;
+        this.dog.path = this.planDogPath({ gx: def.grid.gx, gy: def.grid.gy - 1 }, true);
         this.dog.bubbleUntil = now + 1900;
+        this.dog.bubbleText = '';
         this.audio.playWaypointReach();
       } else if (hit === 'drone') {
         this.audio.playSensorScan();
@@ -549,22 +592,31 @@ export class LabBoardEngine {
           this.hatchWasOpen = true;
           this.setPhase('BOARD_IDLE');
         }
-      } else {
-        this.setPhase(this.reduced ? 'ABYSS_ACTIVE' : 'ABYSS_DESCENDING');
+      } else if (this.reduced) {
+        this.setPhase('ABYSS_ACTIVE');
         this.callbacks.hatchEntered(true);
         this.audio.playAbyssEnter();
+      } else {
+        // Cinematic sequence: Go2 sprints along an obstacle-free path to the open hatch and dives in FIRST, then we follow!
+        this.setPhase('DOG_ENTERING_HATCH');
+        this.hover = null;
+        this.path = [];
+        this.dog.mode = 'enter_hatch';
+        this.dog.diveProgress = 0;
+        this.dog.path = this.planDogPath(HATCH, false);
+        this.dog.bubbleText = this.locale === 'en' ? 'GO2: WAIT FOR ME!' : 'Go2：等我先跳进去！';
+        this.dog.bubbleUntil = performance.now() + 4000;
+        this.audio.playQuadrupedTrot();
       }
       return;
     }
 
     if (hit === 'contact') {
-      // Contact Waypoint Flag: crisp immediate single-click to hoist & ping!
       this.activateEntity('contact');
       return;
     }
 
     if (hit === 'notes') {
-      // VR Headset: Double-Click / Double-Tap (or wheel zoom) to enter VR POV!
       const now = performance.now();
       if (this.reduced || now - this.vrLastClickTime <= DOUBLE_CLICK_MS) {
         this.vrLastClickTime = 0;
@@ -625,61 +677,113 @@ export class LabBoardEngine {
     }
   };
 
-  private pickNextDogWaypoint(): void {
-    // Choose a clear open-arena waypoint across the wider lab floor well away from all 5 stations & hatch
-    for (let attempt = 0; attempt < 18; attempt++) {
-      const tx = (Math.random() * 2 - 1) * 4.0;
-      const tz = (Math.random() * 2 - 1) * 4.0;
-      if (Math.hypot(tx - this.dog.x, tz - this.dog.z) < 1.5) continue;
-      let clear = true;
-      for (const h of HARDWARE) {
-        if (Math.hypot(tx - h.grid.gx, tz - h.grid.gy) < 1.25) { clear = false; break; }
-      }
-      for (const p of LAB_PROPS) {
-        if (Math.hypot(tx - p.grid.gx, tz - p.grid.gy) < 1.05) { clear = false; break; }
-      }
-      if (Math.hypot(tx - HATCH.gx, tz - HATCH.gy) < 1.0) clear = false;
-      if (clear) {
-        this.dog.targetX = tx;
-        this.dog.targetZ = tz;
+  private planDogPath(goal: GridPoint, avoidHatch: boolean): GridPoint[] {
+    const blocked = avoidHatch ? OBSTACLES_WITH_HATCH : OBSTACLES_NO_HATCH;
+    const raw = findPath({ gx: Math.round(this.dog.x), gy: Math.round(this.dog.z) }, goal, blocked);
+    // Drop starting cell if already very close
+    if (raw.length > 1 && Math.hypot(raw[0].gx - this.dog.x, raw[0].gy - this.dog.z) < 0.45) raw.shift();
+    return raw.length ? raw : [goal];
+  }
+
+  private pickNextDogPath(): void {
+    // Pick a collision-free grid waypoint well clear of all 5 hardware stations, 6 lab props, and the hatch
+    for (let attempt = 0; attempt < 24; attempt++) {
+      const gx = Math.round((Math.random() * 2 - 1) * 5);
+      const gy = Math.round((Math.random() * 2 - 1) * 5);
+      if (OBSTACLES_WITH_HATCH.has(`${gx},${gy}`)) continue;
+      if (Math.hypot(gx - this.dog.x, gy - this.dog.z) < 2.0) continue;
+      const route = this.planDogPath({ gx, gy }, true);
+      if (route.length) {
+        this.dog.path = route;
         return;
       }
     }
-    this.dog.targetX = 1.4;
-    this.dog.targetZ = 0.8;
+    this.dog.path = [{ gx: 1, gy: 1 }];
   }
 
   private updateRoamingDog(time: number, dtSec: number): void {
-    if (this.reduced) return;
-    if (this.dog.mode === 'scan') {
-      if (time >= this.dog.scanUntil) {
-        this.dog.mode = 'patrol';
-        this.pickNextDogWaypoint();
+    if (this.reduced && this.phase !== 'DOG_ENTERING_HATCH') return;
+
+    // Diving straight down into the open hatch shaft!
+    if (this.dog.mode === 'diving') {
+      this.dog.diveProgress = clamp((time - this.dog.diveStart) / DOG_DIVE_MS);
+      if (this.dog.diveProgress >= 1) {
+        this.dog.mode = 'rest';
+        this.dog.restUntil = Infinity;
+        this.setPhase('ABYSS_DESCENDING');
+        this.callbacks.hatchEntered(true);
+        this.audio.playAbyssEnter();
       }
       return;
     }
 
-    const dx = this.dog.targetX - this.dog.x;
-    const dz = this.dog.targetZ - this.dog.z;
-    const dist = Math.hypot(dx, dz);
-    if (dist < 0.12) {
-      this.dog.mode = 'scan';
-      this.dog.scanUntil = time + 1900 + Math.random() * 1400;
+    if (this.dog.mode === 'rest') {
+      if (time >= this.dog.restUntil) {
+        this.dog.mode = 'patrol';
+        this.pickNextDogPath();
+      }
       return;
     }
 
-    // Smooth yaw turn toward heading (Three.js +X forward means yaw = atan2(-dz, dx))
+    if (!this.dog.path.length) {
+      if (this.dog.mode === 'enter_hatch') {
+        this.dog.mode = 'diving';
+        this.dog.diveStart = time;
+        this.audio.playHatchOpen();
+        return;
+      }
+      this.dog.mode = 'rest';
+      this.dog.restUntil = time + 1600 + Math.random() * 1400;
+      return;
+    }
+
+    const wp = this.dog.path[0];
+    const dx = wp.gx - this.dog.x;
+    const dz = wp.gy - this.dog.z;
+    const dist = Math.hypot(dx, dz);
+
+    if (dist < 0.14) {
+      this.dog.path.shift();
+      if (!this.dog.path.length) {
+        if (this.dog.mode === 'enter_hatch') {
+          this.dog.mode = 'diving';
+          this.dog.diveStart = time;
+          this.audio.playHatchOpen();
+        } else {
+          this.dog.mode = 'rest';
+          this.dog.restUntil = time + 1600 + Math.random() * 1400;
+        }
+      }
+      return;
+    }
+
+    const sprinting = this.dog.mode === 'enter_hatch';
     const desiredYaw = Math.atan2(-dz, dx);
     let diff = desiredYaw - this.dog.yaw;
     while (diff > Math.PI) diff -= Math.PI * 2;
     while (diff < -Math.PI) diff += Math.PI * 2;
-    this.dog.yaw += diff * Math.min(1, dtSec * 5.2);
+    this.dog.yaw += diff * Math.min(1, dtSec * (sprinting ? 10 : 6));
 
-    const speed = 0.82;
+    const speed = sprinting ? 3.2 : 0.92;
     const step = Math.min(dist, speed * dtSec);
-    this.dog.x += (dx / dist) * step;
-    this.dog.z += (dz / dist) * step;
-    this.dog.gaitPhase += dtSec * 12.5;
+    let nx = this.dog.x + (dx / dist) * step;
+    let nz = this.dog.z + (dz / dist) * step;
+
+    // Hard safety clearance: ensure Go2 NEVER steps onto any hardware pedestal or lab prop!
+    for (const h of HARDWARE) {
+      const ox = nx - h.grid.gx, oz = nz - h.grid.gy;
+      const d = Math.hypot(ox, oz);
+      if (d < 0.85 && d > 0.001) { nx = h.grid.gx + (ox / d) * 0.85; nz = h.grid.gy + (oz / d) * 0.85; }
+    }
+    for (const p of LAB_PROPS) {
+      const ox = nx - p.grid.gx, oz = nz - p.grid.gy;
+      const d = Math.hypot(ox, oz);
+      if (d < 0.75 && d > 0.001) { nx = p.grid.gx + (ox / d) * 0.75; nz = p.grid.gy + (oz / d) * 0.75; }
+    }
+
+    this.dog.x = nx;
+    this.dog.z = nz;
+    this.dog.gaitPhase += dtSec * (sprinting ? 22 : 12.5);
   }
 
   private update(time: number): void {
@@ -687,10 +791,8 @@ export class LabBoardEngine {
     const dtSec = dtFrames * (1 / 60);
     this.lastFrame = time;
 
-    // Update autonomous Unitree Go2 patrol
     this.updateRoamingDog(time, dtSec);
 
-    // Update active hold-to-scan gesture on About Me sensor tripod
     if (this.gesture?.type === 'hold_scan' && this.phase === 'BOARD_IDLE') {
       this.gesture.progress = clamp((time - this.gesture.start) / HOLD_MS);
       const step = Math.floor(this.gesture.progress * 4);
@@ -704,7 +806,6 @@ export class LabBoardEngine {
       }
     }
 
-    // Gentle decay for partial VR wheel zoom if user stops scrolling
     if (this.vrZoom > 0 && time - this.vrLastWheelTime > 1200) {
       this.vrZoom = Math.max(0, this.vrZoom - dtSec * 0.9);
     }
@@ -749,7 +850,6 @@ export class LabBoardEngine {
   private drawGestureGauge(hud: CanvasRenderingContext2D, center: Point, progress: number, circular: boolean): void {
     if (progress <= 0.01) return;
     if (circular) {
-      // Crisp 1-bit pixel dotted circular scan ring around sensor tripod
       const cx = Math.round(center.x);
       const cy = Math.round(center.y - 44);
       const radius = 26;
@@ -762,7 +862,6 @@ export class LabBoardEngine {
         rect(hud, px, py, i < lit ? 2 : 1, i < lit ? 2 : 1, i < lit ? C.gold : C.dim);
       }
     } else {
-      // Crisp 1-bit pixel progress bar
       const barW = 40;
       const barH = 4;
       const x = Math.round(center.x - barW / 2);
@@ -774,88 +873,92 @@ export class LabBoardEngine {
     }
   }
 
-  private drawLabels(hud: CanvasRenderingContext2D, time: number): void {
-    const mobile = window.innerWidth <= 700;
+  private syncDomLabels(time: number, visible: boolean): void {
+    const bounds = this.board.getBoundingClientRect();
+    const scaleX = bounds.width / Math.max(1, this.board.width);
+    const scaleY = bounds.height / Math.max(1, this.board.height);
     const w = this.board.width;
     const h = this.board.height;
 
-    // Place clean dapan.es-style 1-bit pixel-serif labels cleanly ABOVE each sculpture's crown (zero overlap!)
     const offsetsY: Record<EntityId, number> = {
-      about: -112,
-      publications: -114,
-      projects: -108,
-      notes: -76,
-      contact: -116,
+      about: -98,
+      publications: -102,
+      projects: -96,
+      notes: -68,
+      contact: -104,
     };
 
     for (const id of Object.keys(CENTERS) as EntityId[]) {
+      const entry = this.entityLabelEls.get(id);
+      if (!entry) continue;
       const p = this.project(CENTERS[id]);
-      if (p.x < -50 || p.x > w + 50 || p.y < -40 || p.y > h + 60) continue;
+      const inView = visible && p.x > -45 && p.x < w + 45 && p.y > -35 && p.y < h + 55;
+      if (!inView) {
+        entry.wrap.style.display = 'none';
+        continue;
+      }
 
       const hovered = this.hover === id || this.gesture?.entity === id;
       const nudged = this.nudge?.entity === id && time < this.nudge.until;
-      const text = labels[id][this.locale];
-      const sprite = pixelText(text, this.locale === 'zh' ? 12 : 12, hovered ? C.obsidian : C.gold, 'serif');
+      const titleText = labels[id][this.locale];
+      if (entry.title.textContent !== titleText) entry.title.textContent = titleText;
 
-      const padX = 4;
-      const padY = 2;
-      const boxW = sprite.width + padX * 2;
-      const boxH = sprite.height + padY * 2;
-      const idealX = Math.round(p.x - boxW / 2);
-      const boxX = mobile ? clamp(idealX, 6, w - boxW - 6) : idealX;
-      const boxY = Math.round(p.y + offsetsY[id]);
+      const hwId = ENTITY_TO_HW[id];
+      const showHint = hovered || nudged;
+      const hintText = gestureHints[hwId][this.locale];
+      if (entry.hint.textContent !== hintText) entry.hint.textContent = hintText;
+      entry.hint.className = `world-hint${showHint ? ' visible' : ''}${nudged ? ' nudged' : ''}`;
+      entry.wrap.className = `world-label${hovered ? ' hovered' : ''}`;
+      entry.wrap.style.display = 'flex';
 
-      rect(hud, boxX, boxY, boxW, boxH, hovered ? C.gold : C.obsidian);
-      hud.drawImage(sprite, boxX + padX, boxY + padY);
-      this.labelBoxes.push({ id, x: boxX - 3, y: boxY - 3, w: boxW + 6, h: boxH + 6 });
+      const cssX = Math.round(p.x * scaleX);
+      const cssY = Math.round((p.y + offsetsY[id]) * scaleY);
+      entry.wrap.style.transform = `translate3d(${cssX}px, ${cssY}px, 0) translate(-50%, -100%)`;
 
-      // Reveal each hardware's unique physical gesture cue on hover or gentle tap-nudge!
-      if (hovered || nudged) {
-        const hwId = ENTITY_TO_HW[id];
-        const hintStr = gestureHints[hwId][this.locale];
-        const hintSprite = pixelText(hintStr, this.locale === 'zh' ? 12 : 8, nudged ? C.obsidian : C.gold, 'pixel');
-        const hx = Math.round(p.x - hintSprite.width / 2);
-        const hy = boxY - hintSprite.height - 6;
-        rect(hud, hx - 3, hy - 2, hintSprite.width + 6, hintSprite.height + 4, nudged ? C.gold : C.obsidian);
-        hud.drawImage(hintSprite, hx, hy);
+      // Register generous logical hit box for clicking/dragging on label
+      const boxW = Math.max(44, (titleText.length * (this.locale === 'zh' ? 10 : 7)) + 10);
+      this.labelBoxes.push({ id, x: p.x - boxW / 2, y: p.y + offsetsY[id] - 14, w: boxW, h: 18 });
+    }
+
+    // Dog bubble (crisp native-DPR DOM)
+    if (this.dogBubbleEl) {
+      const showDogBubble =
+        visible &&
+        this.dog.diveProgress < 0.85 &&
+        (time < this.dog.bubbleUntil || this.hover === 'dog' || this.phase === 'DOG_ENTERING_HATCH');
+      if (showDogBubble) {
+        const dp = this.project({ gx: this.dog.x, gy: this.dog.z });
+        const msg = this.dog.bubbleText
+          ? this.dog.bubbleText
+          : time < this.dog.bubbleUntil
+            ? (this.locale === 'en' ? 'GO2: PATROLLING!' : 'Go2 巡逻中!')
+            : (this.locale === 'en' ? 'UNITREE GO2' : '宇树 Go2');
+        if (this.dogBubbleEl.textContent !== msg) this.dogBubbleEl.textContent = msg;
+        this.dogBubbleEl.className = `world-bubble${this.phase === 'DOG_ENTERING_HATCH' ? ' active' : ''}`;
+        this.dogBubbleEl.style.display = 'block';
+        this.dogBubbleEl.style.transform = `translate3d(${Math.round(dp.x * scaleX)}px, ${Math.round((dp.y - 54) * scaleY)}px, 0) translate(-50%, -100%)`;
+      } else {
+        this.dogBubbleEl.style.display = 'none';
       }
     }
 
-    // Live gesture progress gauges
-    if (this.gesture) {
-      const center = this.project(CENTERS[this.gesture.entity]);
-      this.drawGestureGauge(hud, center, this.gesture.progress, this.gesture.type === 'hold_scan');
-    } else if (this.vrZoom > 0.05) {
-      this.drawGestureGauge(hud, this.project(CENTERS.notes), this.vrZoom, false);
-    }
-
-    // Playful tiny 1-bit status tag when user pets/clicks the roaming Unitree Go2
-    if (time < this.dog.bubbleUntil || this.hover === 'dog') {
-      const dp = this.project({ gx: this.dog.x, gy: this.dog.z });
-      const msg = time < this.dog.bubbleUntil
-        ? (this.locale === 'en' ? 'GO2: PATROLLING!' : 'Go2 巡逻中!')
-        : (this.locale === 'en' ? 'UNITREE GO2' : '宇树 Go2');
-      const sp = pixelText(msg, this.locale === 'zh' ? 12 : 8, C.gold, 'pixel');
-      const bx = Math.round(dp.x - sp.width / 2);
-      const by = Math.round(dp.y - 52);
-      rect(hud, bx - 3, by - 2, sp.width + 6, sp.height + 4, C.obsidian);
-      hud.drawImage(sp, bx, by);
-    }
-
-    // Mini Easter-egg prop hover label & click reaction bubble
+    // Lab Easter-egg prop bubbles (crisp native-DPR DOM)
     for (const def of LAB_PROPS) {
+      const el = this.propBubbleEls.get(def.id);
+      if (!el) continue;
       const anim = this.propAnim.get(def.id);
-      const reacting = anim && time < anim.bubbleUntil;
-      const hovering = this.hover === def.id;
-      if (!reacting && !hovering) continue;
+      const reacting = visible && !!anim && time < anim.bubbleUntil;
+      const hovering = visible && this.hover === def.id;
+      if (!reacting && !hovering) {
+        el.style.display = 'none';
+        continue;
+      }
       const pp = this.project(def.grid);
-      if (pp.x < -40 || pp.x > w + 40 || pp.y < -30 || pp.y > h + 40) continue;
-      const text = reacting ? def.reaction[this.locale] : def.label[this.locale];
-      const sp = pixelText(text, this.locale === 'zh' ? 12 : 8, reacting ? C.obsidian : C.gold, 'pixel');
-      const bx = Math.round(pp.x - sp.width / 2);
-      const by = Math.round(pp.y - 58);
-      rect(hud, bx - 3, by - 2, sp.width + 6, sp.height + 4, reacting ? C.gold : C.obsidian);
-      hud.drawImage(sp, bx, by);
+      const msg = reacting ? def.reaction[this.locale] : def.label[this.locale];
+      if (el.textContent !== msg) el.textContent = msg;
+      el.className = `world-bubble${reacting ? ' active' : ''}`;
+      el.style.display = 'block';
+      el.style.transform = `translate3d(${Math.round(pp.x * scaleX)}px, ${Math.round((pp.y - 56) * scaleY)}px, 0) translate(-50%, -100%)`;
     }
   }
 
@@ -877,7 +980,6 @@ export class LabBoardEngine {
         poses.set(id, samplePose(id, mode, elapsed, time, this.reduced));
       } else {
         const basePose = samplePose(id, this.hover === id ? 'hover' : 'idle', 0, time, this.reduced);
-        // Live real-time 3D preview while user executes each hardware's bespoke physical gesture!
         if (this.gesture?.entity === id) {
           const p = this.gesture.progress;
           if (id === 'about') basePose.scan = p * 0.95;
@@ -899,10 +1001,11 @@ export class LabBoardEngine {
       x: this.dog.x,
       z: this.dog.z,
       yaw: this.dog.yaw,
-      trotting: this.dog.mode === 'patrol' && !this.reduced,
+      trotting: (this.dog.mode === 'patrol' || this.dog.mode === 'enter_hatch') && !this.reduced,
       gaitPhase: this.dog.gaitPhase,
-      scanning: this.dog.mode === 'scan',
+      resting: this.dog.mode === 'rest',
       greetBounce: Math.sin(greetRemaining * Math.PI),
+      diveProgress: this.dog.diveProgress,
       hovered: this.hover === 'dog',
     };
 
@@ -931,8 +1034,16 @@ export class LabBoardEngine {
       mobile: window.innerWidth <= 700,
     });
 
-    if (!this.activeEntity && focus < 0.05) {
-      this.drawLabels(hud, time);
+    const showLabels = !this.activeEntity && focus < 0.05;
+    this.syncDomLabels(time, showLabels);
+
+    if (showLabels) {
+      if (this.gesture) {
+        const center = this.project(CENTERS[this.gesture.entity]);
+        this.drawGestureGauge(hud, center, this.gesture.progress, this.gesture.type === 'hold_scan');
+      } else if (this.vrZoom > 0.05) {
+        this.drawGestureGauge(hud, this.project(CENTERS.notes), this.vrZoom, false);
+      }
     }
   }
 
@@ -941,6 +1052,7 @@ export class LabBoardEngine {
     this.update(time);
     if (this.phase.startsWith('ABYSS')) {
       this.hud.clearRect(0, 0, this.hudCanvas.width, this.hudCanvas.height);
+      this.syncDomLabels(time, false);
       const progress = this.phase === 'ABYSS_DESCENDING' ? clamp((time - this.phaseStart) / 700) : 1;
       this.scene3d.renderAbyss(this.reduced ? 0 : time, this.pointer, progress);
     } else {
@@ -953,6 +1065,7 @@ export class LabBoardEngine {
     this.disposed = true;
     cancelAnimationFrame(this.frame);
     this.scene3d.dispose();
+    if (this.labelLayer) this.labelLayer.innerHTML = '';
     this.board.removeEventListener('pointerdown', this.pointerDown);
     this.board.removeEventListener('pointermove', this.pointerMove);
     this.board.removeEventListener('pointerup', this.pointerUp);

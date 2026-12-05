@@ -49,8 +49,8 @@ test('all 5 hardware entities respond to distinct gestures and outer wings requi
   await page.getByRole('button', { name: 'EN', exact: true }).click();
   await expect(page.locator('.site-mark h1')).toHaveText('Yibo Song');
 
-  // Click inner-right Micro Drone Easter-egg prop at (1, -2) -> (1056, 394)
-  await page.mouse.click(1056, 380);
+  // Click mid-right Micro Drone Easter-egg prop at (2, -2) -> (1168, 435)
+  await page.mouse.click(1168, 435);
   await expect(page.locator('#board-canvas')).toHaveAttribute('data-phase', 'BOARD_IDLE');
 
   // 1. About Me (Stereo RGB-D + Livox at 720, 400): Press & Hold to scan
@@ -62,27 +62,30 @@ test('all 5 hardware entities respond to distinct gestures and outer wings requi
   await expect(page.locator('#rotulo')).toBeVisible();
   await page.keyboard.press('Escape'); await boardIdle(page);
 
-  // 2. Publications (GPU Compute Rack at 272, 185): Pull blade out ↘
-  await page.mouse.move(272, 185);
+  // 2. Pan up to Publications (GPU Compute Rack at 272, 310): Pull blade out ↘
+  for (let i = 0; i < 5; i++) await page.keyboard.press('ArrowUp');
+  await page.mouse.move(272, 310);
   await page.mouse.down();
-  await page.mouse.move(340, 245, { steps: 8 });
+  await page.mouse.move(340, 370, { steps: 8 });
   await page.mouse.up();
   await expect(page).toHaveURL(/#\/en\/publications$/);
   await expect(page.locator('#rotulo')).toBeVisible();
   await page.keyboard.press('Escape'); await boardIdle(page);
 
-  // 3. Contact (Waypoint Flag at 1056, 680): Single-click to hoist & ping
-  await page.mouse.click(1056, 680);
+  // 3. Pan down to Contact (Waypoint Flag at 1056, 560): Single-click to hoist & ping
+  for (let i = 0; i < 10; i++) await page.keyboard.press('ArrowDown');
+  await page.mouse.click(1056, 560);
   await expect(page).toHaveURL(/#\/en\/contact$/);
   await expect(page.locator('#rotulo')).toBeVisible();
   await page.keyboard.press('Escape'); await boardIdle(page);
 
-  // 4. Pan right to discover outer-right Projects (ALOHA Dual-Arm at 832, 260): Pull UP to grasp & lift cube
-  for (let i = 0; i < 14; i++) await page.keyboard.press('ArrowRight');
+  // 4. Pan up-right to discover outer-right Projects (ALOHA Dual-Arm at 656, 210): Pull UP to grasp & lift cube
+  for (let i = 0; i < 5; i++) await page.keyboard.press('ArrowUp');
+  for (let i = 0; i < 20; i++) await page.keyboard.press('ArrowRight');
   await page.screenshot({ path: 'test-results/desktop-pan-right.png', animations: 'disabled' });
-  await page.mouse.move(832, 260);
+  await page.mouse.move(656, 210);
   await page.mouse.down();
-  await page.mouse.move(832, 180, { steps: 8 });
+  await page.mouse.move(656, 130, { steps: 8 });
   await page.mouse.up();
   await expect(page).toHaveURL(/#\/en\/projects$/);
   await expect(page.locator('#board-canvas')).toHaveAttribute('data-phase', 'ENTITY_ACTIVE');
@@ -90,10 +93,10 @@ test('all 5 hardware entities respond to distinct gestures and outer wings requi
   await page.screenshot({ path: 'test-results/projects-arms.png', animations: 'disabled' });
   await page.keyboard.press('Escape'); await boardIdle(page);
 
-  // 5. Pan far left to discover outer-left Blogs & Notes (VR Headset at 608, 475): Double-click to enter VR POV
-  for (let i = 0; i < 28; i++) await page.keyboard.press('ArrowLeft');
+  // 5. Pan far left to discover outer-left Blogs & Notes (VR Headset at 672, 475): Double-click to enter VR POV
+  for (let i = 0; i < 40; i++) await page.keyboard.press('ArrowLeft');
   await page.screenshot({ path: 'test-results/desktop-pan-left.png', animations: 'disabled' });
-  await page.mouse.dblclick(608, 475);
+  await page.mouse.dblclick(672, 475);
   await expect(page).toHaveURL(/#\/en\/notes$/);
   await expect(page.locator('#rotulo')).toBeVisible();
   await page.keyboard.press('Escape'); await boardIdle(page);
@@ -156,19 +159,20 @@ test('direct bilingual notes, browser back and invalid article are handled', asy
   await expect(page.locator('#article-title')).toHaveText('This entry could not be found.');
 });
 
-test('hidden hatch opens once, enters on second click, and stays open after exit', async ({ page }) => {
+test('hidden hatch opens once, sends Go2 diving in first on second click, then enters abyss', async ({ page }) => {
   await page.goto('/');
-  await page.mouse.click(384, 506);
+  await page.mouse.click(272, 450);
   await expect(page.locator('#board-canvas')).toHaveAttribute('data-phase', 'HATCH_OPENING');
   await boardIdle(page);
   await page.screenshot({ path: 'test-results/hatch-open.png' });
-  await page.mouse.click(384, 506);
-  await expect(page.locator('#board-canvas')).toHaveAttribute('data-phase', 'ABYSS_ACTIVE');
+  await page.mouse.click(272, 450);
+  await expect(page.locator('#board-canvas')).toHaveAttribute('data-phase', 'DOG_ENTERING_HATCH');
+  await expect(page.locator('#board-canvas')).toHaveAttribute('data-phase', 'ABYSS_ACTIVE', { timeout: 10000 });
   await page.mouse.move(950, 350);
   await page.screenshot({ path: 'test-results/sim2real-abyss.png' });
   await page.keyboard.press('Escape'); await boardIdle(page);
-  await page.mouse.click(384, 506);
-  await expect(page.locator('#board-canvas')).toHaveAttribute('data-phase', 'ABYSS_ACTIVE');
+  await page.mouse.click(272, 450);
+  await expect(page.locator('#board-canvas')).toHaveAttribute('data-phase', 'ABYSS_ACTIVE', { timeout: 10000 });
   await page.getByRole('button', { name: /RETURN TO LAB/ }).click(); await boardIdle(page);
 });
 
