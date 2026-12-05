@@ -103,9 +103,17 @@ const CHARGER_DOCK_X = CHARGER_POS.gx;
 const CHARGER_DOCK_Z = CHARGER_POS.gy + 0.54;
 const STAIRS_POS = LAB_PROPS.find(p => p.id === 'stairs')!.grid;
 const STAIRS_ENTRY: GridPoint = { gx: STAIRS_POS.gx - 1, gy: STAIRS_POS.gy };
-const CONSOLE_POS = LAB_PROPS.find(p => p.id === 'console')!.grid;
-const CONSOLE_VISIT: GridPoint = { gx: CONSOLE_POS.gx + 1, gy: CONSOLE_POS.gy };
 const LOW_BATTERY_THRESHOLD = 22;
+
+// Per-prop vertical bubble clearance so tall models (Dexterous Hand, Vicon Tower, 3D Printer) are NEVER covered by their own label!
+const PROP_BUBBLE_Y: Record<LabPropId, number> = {
+  drone: -66,
+  shelf: -96,
+  charger: -74,
+  printer: -90,
+  mocap: -94,
+  stairs: -64,
+};
 
 interface PropRuntime {
   start: number;
@@ -843,30 +851,6 @@ export class LabBoardEngine {
         this.audio.playSensorScan();
         break;
       }
-      case 'coffee': {
-        this.dog.battery = Math.min(100, this.dog.battery + 15);
-        this.dog.turboUntil = now + 11000;
-        this.dog.greetUntil = now + 520;
-        this.dog.bubbleText = this.locale === 'en' ? 'iEbo: CAFFEINE HYPER ZOOM!! ⚡' : 'iEbo：浓缩咖啡狂飙加速!! ⚡';
-        this.dog.bubbleUntil = now + 2800;
-        rt.statusText = {
-          en: `ESPRESSO #${rt.clicks} · iEbo ZOOM ⚡`,
-          zh: `第 ${rt.clicks} 杯浓缩 · iEbo 加速 ⚡`,
-        };
-        this.audio.playVrBoot();
-        break;
-      }
-      case 'cones': {
-        rt.stage = (rt.stage + 1) % 3;
-        const names = [
-          { en: 'LASER GATE: TRIANGLE', zh: '激光阵型：三角避障' },
-          { en: 'LASER GATE: CORRIDOR', zh: '激光阵型：激光窄道' },
-          { en: 'LASER GATE: SLALOM', zh: '激光阵型：极速绕桩' },
-        ];
-        rt.statusText = names[rt.stage];
-        this.audio.playHover();
-        break;
-      }
       case 'shelf': {
         // Rock-Paper-Scissors mini-game (guaranteed fresh throw each click!)
         const nextThrow = (rt.stage + 1 + Math.floor(Math.random() * 2)) % 3;
@@ -880,87 +864,12 @@ export class LabBoardEngine {
         this.audio.playWaypointReach();
         break;
       }
-      case 'whiteboard': {
-        rt.stage = (rt.stage + 1) % 4;
-        const formulas = [
-          { en: 'HOLO VLA: π(a | obs, lang)', zh: '全息 VLA: π(a | o, l)' },
-          { en: 'HOLO NAV: f(n) = g(n) + h(n)', zh: '全息 A*: f = g + h' },
-          { en: 'HOLO RL: SIM2REAL DR + PPO', zh: '全息 RL: Sim2Real PPO' },
-          { en: 'HOLO 3D SCENE GRAPH SLAM', zh: '全息 3D 场景图建图' },
-        ];
-        rt.statusText = formulas[rt.stage];
-        this.audio.playSensorScan();
-        break;
-      }
       case 'mocap': {
         rt.toggled = !rt.toggled;
         rt.statusText = rt.toggled
           ? { en: 'VICON 240Hz: LASER LOCKED iEbo', zh: 'Vicon 动捕：激光锁定 iEbo' }
           : { en: 'VICON: LASER STANDBY', zh: 'Vicon 动捕：激光待机' };
         this.audio.playSensorScan();
-        break;
-      }
-      case 'console': {
-        rt.stage = (rt.stage + 1) % 3;
-        rt.toggled = rt.stage > 0;
-        if (rt.stage === 1) {
-          this.dog.spinUntil = now + 1350;
-          this.dog.bubbleText = this.locale === 'en' ? 'iEbo: 360° SPIN DANCE!' : 'iEbo：360° 原地转圈圈！';
-          this.dog.bubbleUntil = now + 2400;
-          rt.statusText = { en: 'CMD: iEbo 360° SPIN DANCE!', zh: '指令：iEbo 360° 旋转表演!' };
-        } else if (rt.stage === 2) {
-          if (this.dog.mode !== 'charging' && this.dog.mode !== 'to_charger' && this.dog.mode !== 'enter_hatch' && this.dog.mode !== 'diving') {
-            this.dog.climbY = 0;
-            this.dog.mode = 'patrol';
-            this.dog.path = this.planDogPath(CONSOLE_VISIT, true);
-            this.dog.bubbleText = this.locale === 'en' ? 'iEbo: REPORTING FOR TELEOP!' : 'iEbo：前来遥操台报到！';
-            this.dog.bubbleUntil = now + 2600;
-          }
-          rt.statusText = { en: 'TELEOP: 60Hz REC · CALL iEbo', zh: '遥操：60Hz 录制 · 召唤 iEbo' };
-        } else {
-          rt.statusText = { en: 'TELEOP: STANDBY MONITOR', zh: '遥操台：待机监控' };
-        }
-        this.audio.playVrBoot();
-        break;
-      }
-      case 'cubebin': {
-        rt.stage = (rt.stage + 1) % 4;
-        const states = [
-          { en: 'BENCHMARK RESET (0/4)', zh: '方块评测复位 (0/4)' },
-          { en: 'VLA STACKED: 2-TIER!', zh: 'VLA 堆叠：二层金字塔!' },
-          { en: 'VLA TOWER: 3-HIGH!!', zh: 'VLA 堆叠：三层高塔!!' },
-          { en: 'ANTI-GRAVITY CUBE VORTEX!!', zh: '反重力方块悬浮漩涡!!' },
-        ];
-        rt.statusText = states[rt.stage];
-        this.audio.playWaypointReach();
-        break;
-      }
-      case 'rover': {
-        rt.toggled = !rt.toggled;
-        rt.statusText = rt.toggled
-          ? { en: 'SLAM ROVER: DROPPING MAP TRAIL', zh: 'SLAM 小车：巡航铺设建图轨迹' }
-          : { en: 'SLAM ROVER: 128 LANDMARKS OK!', zh: 'SLAM 小车：128 路标已保存!' };
-        this.audio.playQuadrupedTrot();
-        break;
-      }
-      case 'nas': {
-        rt.toggled = !rt.toggled;
-        rt.statusText = rt.toggled
-          ? { en: 'OXE 10TB: STREAMING 1.2M EPS', zh: 'OXE 10TB：喷涌传输 120 万轨迹' }
-          : { en: 'OXE 10TB: CHECKSUM VERIFIED', zh: 'OXE 10TB：数据校验通过' };
-        this.audio.playHover();
-        break;
-      }
-      case 'plant': {
-        rt.stage = (rt.stage + 1) % 4;
-        const growth = [
-          { en: 'BONSAI PRUNED', zh: '盆栽已修剪复位' },
-          { en: 'WATERED! GROWING TALLER...', zh: '浇水成功，茁壮成长中...' },
-          { en: 'GOLDEN FLOWER BLOOM! ✨', zh: '金色花朵盛开！✨' },
-          { en: 'MAX BLOOM + BUTTERFLIES!!', zh: '繁花盛开 + 金色蝴蝶环绕!!' },
-        ];
-        rt.statusText = growth[rt.stage];
-        this.audio.playWaypointReach();
         break;
       }
       case 'printer': {
@@ -977,17 +886,6 @@ export class LabBoardEngine {
         this.audio.playHover();
         break;
       }
-      case 'calboard': {
-        rt.stage = (rt.stage + 1) % 3;
-        const modes = [
-          { en: 'SNAP! CHECKERBOARD · 0.14px', zh: '闪光抓拍！棋盘格 · 0.14px' },
-          { en: 'SNAP! APRILTAG 36h11 LOCK', zh: '闪光抓拍！AprilTag 锁定' },
-          { en: 'SNAP! INTRINSICS CALIBRATED', zh: '闪光抓拍！内参标定通过' },
-        ];
-        rt.statusText = modes[rt.stage];
-        this.audio.playSensorScan();
-        break;
-      }
       case 'stairs': {
         rt.toggled = !rt.toggled;
         if (rt.toggled && this.dog.mode !== 'enter_hatch' && this.dog.mode !== 'diving' && this.dog.mode !== 'exiting_hatch') {
@@ -1001,14 +899,6 @@ export class LabBoardEngine {
           rt.statusText = { en: '3-STEP TERRAIN MAP READY', zh: '三级台阶高程图就绪' };
         }
         this.audio.playWaypointReach();
-        break;
-      }
-      case 'turntable': {
-        rt.toggled = !rt.toggled;
-        rt.statusText = rt.toggled
-          ? { en: '360° 3D POINT CLOUD ACTIVE', zh: '360° 3D 激光点云生成中' }
-          : { en: 'LIDAR EXTRINSICS LOCKED', zh: '激光雷达外参已锁定' };
-        this.audio.playSensorScan();
         break;
       }
     }
@@ -1515,7 +1405,7 @@ export class LabBoardEngine {
       if (el.textContent !== msg) el.textContent = msg;
       el.className = `world-bubble${reacting ? ' active' : ''}`;
       el.style.display = 'block';
-      el.style.transform = `translate3d(${Math.round(pp.x * scaleX)}px, ${Math.round((pp.y - 56) * scaleY)}px, 0) translate(-50%, -100%)`;
+      el.style.transform = `translate3d(${Math.round(pp.x * scaleX)}px, ${Math.round((pp.y + PROP_BUBBLE_Y[def.id]) * scaleY)}px, 0) translate(-50%, -100%)`;
     }
   }
 
