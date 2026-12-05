@@ -40,8 +40,8 @@ test('Chinese browser starts in English; dual canvases and offline assets render
 
 test('each Projects hardware opens the same page and both return together', async ({ page }) => {
   await page.goto('/');
-  for (const x of [840, 920]) {
-    await page.mouse.click(x, 448);
+  for (const x of [972, 1140]) {
+    await page.mouse.click(x, 405);
     await expect(page).toHaveURL(/#\/en\/projects$/);
     await expect(page.locator('#board-canvas')).toHaveAttribute('data-phase', 'ENTITY_ACTIVE');
     await expect(page.locator('#rotulo .project-list > li')).toHaveCount(4);
@@ -109,16 +109,16 @@ test('direct bilingual notes, browser back and invalid article are handled', asy
 
 test('hidden hatch opens once, enters on second click, and stays open after exit', async ({ page }) => {
   await page.goto('/');
-  await page.mouse.click(440, 562);
+  await page.mouse.click(216, 558);
   await expect(page.locator('#board-canvas')).toHaveAttribute('data-phase', 'HATCH_OPENING');
   await boardIdle(page);
   await page.screenshot({ path: 'test-results/hatch-open.png' });
-  await page.mouse.click(440, 562);
+  await page.mouse.click(216, 558);
   await expect(page.locator('#board-canvas')).toHaveAttribute('data-phase', 'ABYSS_ACTIVE');
   await page.mouse.move(950, 350);
   await page.screenshot({ path: 'test-results/sim2real-abyss.png' });
   await page.keyboard.press('Escape'); await boardIdle(page);
-  await page.mouse.click(440, 562);
+  await page.mouse.click(216, 558);
   await expect(page.locator('#board-canvas')).toHaveAttribute('data-phase', 'ABYSS_ACTIVE');
   await page.getByRole('button', { name: /RETURN TO LAB/ }).click(); await boardIdle(page);
 });
@@ -146,7 +146,8 @@ test('390×844 touch layout supports browsing and inner scrolling', async ({ bro
   await expect(page.locator('#board-canvas')).toHaveAttribute('width', '195');
   await expect(page.locator('#board-canvas')).toHaveAttribute('height', '422');
   await page.screenshot({ path: 'test-results/mobile-lab.png', animations: 'disabled', scale: 'css' });
-  await page.touchscreen.tap(315, 420);
+  await page.getByRole('button', { name: 'INDEX', exact: false }).tap();
+  await page.locator('#piezas').getByRole('button', { name: 'Projects', exact: false }).tap();
   await expect(page.locator('#rotulo')).toBeVisible();
   await expect(page).toHaveURL(/projects/);
   await page.screenshot({ path: 'test-results/mobile-projects.png', animations: 'disabled', scale: 'css' });
