@@ -2,119 +2,17 @@
 <html lang="en">
   <head>
     <meta charset="UTF-8" />
-    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <title>YOUR NAME | Academic Homepage</title>
-    <meta
-      name="description"
-      content="Personal academic homepage of YOUR NAME, focusing on embodied intelligence, autonomous driving, UAV navigation, and robot learning."
-    />
-    <meta
-      name="keywords"
-      content="Embodied Intelligence,Autonomous Driving,UAV Navigation,Robot Learning,Publications"
-    />
-    <meta name="author" content="YOUR NAME" />
-    <meta property="og:title" content="YOUR NAME | Academic Homepage" />
-    <meta
-      property="og:description"
-      content="Personal academic homepage in embodied intelligence, autonomous driving, and UAV navigation."
-    />
-    <meta property="og:type" content="website" />
-    <meta property="og:url" content="https://YOUR_GITHUB_USERNAME.github.io/" />
-    <link rel="icon" type="image/x-icon" href="assets/favicon.ico" />
-    <link rel="preload" href="assets/cyberpunk-city.jpg" as="image" />
-    <link rel="stylesheet" href="styles.css" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+    <meta name="theme-color" content="#0a0a0c" />
+    <meta name="description" content="An interactive embodied AI research lab. Explore navigation, vision-language-action models, publications, projects and field notes." />
+    <title>Alex Chen — Embodied Intelligence</title>
+    <style>html,body{margin:0;background:#0a0a0c;color:#e6c268}noscript{display:block;max-width:680px;margin:60px auto;padding:24px;font:18px/1.7 Georgia,serif}noscript a{color:inherit}</style>
   </head>
   <body>
-    <div class="site-atmosphere" aria-hidden="true"></div>
-    <header class="site-header">
-      <div class="container nav-container">
-        <a class="brand" href="index.html" data-page-link>YOUR NAME</a>
-        <nav class="site-nav" aria-label="Primary navigation">
-          <a class="active" href="index.html" data-page-link>Profile</a>
-          <a href="publications.html" data-page-link>Publications</a>
-          <a href="mailto:your.email@example.com">Email</a>
-          <a href="https://github.com/YOUR_GITHUB_USERNAME" target="_blank" rel="noopener"
-            >GitHub</a
-          >
-        </nav>
-      </div>
-    </header>
-
-    <main class="page-shell">
-      <section class="profile-page">
-        <div class="container profile-grid">
-          <aside class="portrait-card" aria-label="Personal information">
-            <div class="photo-placeholder">Photo</div>
-            <dl>
-              <div>
-                <dt>Affiliation</dt>
-                <dd>Your Institution / Lab</dd>
-              </div>
-              <div>
-                <dt>Position</dt>
-                <dd>Your Position</dd>
-              </div>
-              <div>
-                <dt>Email</dt>
-                <dd>your.email@example.com</dd>
-              </div>
-              <div>
-                <dt>Location</dt>
-                <dd>Your City, Your Country</dd>
-              </div>
-            </dl>
-          </aside>
-
-          <div class="profile-main">
-            <p class="eyebrow">Embodied Intelligence / Autonomous Driving / UAV Navigation</p>
-            <h1>YOUR NAME</h1>
-            <p class="role">Researcher in embodied intelligence and autonomous systems.</p>
-            <p class="lead">
-              My research focuses on embodied agents that perceive, predict, and
-              act in complex real-world environments, with interests in autonomous
-              driving, UAV navigation, world models, and multimodal decision making.
-            </p>
-
-            <div class="research-panel" aria-label="Research interests">
-              <h2>Research Focus</h2>
-              <div class="focus-list">
-                <article>
-                  <h3>Embodied AI</h3>
-                  <p>Perception, memory, planning, and action for physical agents.</p>
-                </article>
-                <article>
-                  <h3>Autonomous Driving</h3>
-                  <p>Prediction, planning, and safety evaluation in traffic scenes.</p>
-                </article>
-                <article>
-                  <h3>UAV Navigation</h3>
-                  <p>Long-horizon aerial navigation under uncertainty.</p>
-                </article>
-              </div>
-            </div>
-
-            <div class="profile-links">
-              <a href="mailto:your.email@example.com">Email</a>
-              <a href="#" target="_blank" rel="noopener">Google Scholar</a>
-              <a href="https://github.com/YOUR_GITHUB_USERNAME" target="_blank" rel="noopener"
-                >GitHub</a
-              >
-              <a href="publications.html" data-page-link>Publications</a>
-            </div>
-          </div>
-        </div>
-      </section>
-    </main>
-
-    <footer class="site-footer">
-      <div class="container">
-        <p>
-          &copy; <span id="currentYear"></span> YOUR NAME.
-          <a href="mailto:your.email@example.com">your.email@example.com</a>
-        </p>
-      </div>
-    </footer>
-
-    <script src="script.js"></script>
+    <div id="root"></div>
+    <noscript>
+      <main><h1>Alex Chen · Embodied AI Student</h1><p>Demonstration portfolio — replace the example identity and research with your own.</p><p>I study embodied navigation and vision-language-action models: connecting perception, language and physical action.</p><h2>About Me</h2><p>Graduate researcher, Example University. Research interests: Vision-Language Navigation, VLA, 3D Scene Graphs, Sim2Real and Mobile Manipulation.</p><h2>Publications</h2><ul><li>GeoVLA — 3D metric-semantic maps for long-horizon navigation (example).</li><li>NavChunk — action-chunked hierarchical diffusion (example).</li><li>DexALOHA-Flow — bimanual manipulation (example).</li></ul><h2>Projects</h2><p>Go2-VLN-Stack · MetricSG-Nav · MiniALOHA-VLA · Sim2Real-GraspBench</p><h2>Blogs &amp; Notes</h2><p>Go2 navigation deployment and bimanual teleoperation data quality.</p><h2>Contact</h2><a href="mailto:alex@example.com">alex@example.com</a><p>Enable JavaScript to enter the interactive laboratory and read the complete bilingual content.</p></main>
+    </noscript>
+    <script type="module" src="/src/main.tsx"></script>
   </body>
 </html>

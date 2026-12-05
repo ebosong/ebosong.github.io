@@ -1,0 +1,13 @@
+:root {
+  --obsidian: #0a0a0c;
+  --gold: #e6c268;
+  --gold-bright: #fae19c;
+  --gold-mid: #b5903d;
+  --gold-dim: #6e5622;
+  --danger-gold: #d97736;
+  --pixel: 'Silkscreen', 'Courier New', monospace;
+  --serif: 'Lora', 'Noto Serif SC', 'Songti SC', SimSun, Georgia, serif;
+  --mono: 'JetBrains Mono', monospace;
+  color-scheme: dark;
+  font-synthesis: none;
+}

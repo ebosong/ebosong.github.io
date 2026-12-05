@@ -1,0 +1,45 @@
+import type { EntityId, LocalizedText } from '../types/schema';
+
+export const labels: Record<EntityId, LocalizedText> = {
+  about: { en: 'About Me', zh: '关于我' },
+  publications: { en: 'Publications', zh: '学术论文' },
+  projects: { en: 'Projects', zh: '科研项目' },
+  notes: { en: 'Blogs & Notes', zh: '博客与笔记' },
+  contact: { en: 'Contact', zh: '联系方式' },
+};
+export const returnHints: Record<EntityId, LocalizedText> = {
+  about: { en: 'Stop scan to go back', zh: '停止扫描返回' },
+  publications: { en: 'Dock compute node to go back', zh: '推回节点返回' },
+  projects: { en: 'Park lab units to go back', zh: '点击设备复位返回' },
+  notes: { en: 'Exit VR POV to go back', zh: '摘下头显返回' },
+  contact: { en: 'Clear waypoint to go back', zh: '收回航点返回' },
+};
+export const ui = {
+  lab: { en: 'A SMALL LAB. AN OPEN WORLD.', zh: '一间小实验室，一个开放世界。' },
+  discipline: { en: 'NAVIGATION / VISION–LANGUAGE–ACTION', zh: '具身导航 / 视觉—语言—动作' },
+  intro: { en: 'Learning to see, reason, and act.', zh: '学习感知、推理与行动。' },
+  explore: { en: 'Select a device. Explore the research.', zh: '点击设备，探索研究。' },
+  drag: { en: 'Drag to move around', zh: '拖动地面探索' },
+  index: { en: 'INDEX', zh: '索引' },
+  indexLabel: { en: 'Research index', zh: '研究导航' },
+  sound: { en: 'Sound effects', zh: '音效' },
+  all: { en: 'All', zh: '全部' },
+  navigation: { en: 'Navigation', zh: '导航' },
+  vla: { en: 'VLA', zh: 'VLA' },
+  back: { en: '← Back', zh: '← 返回' },
+  returnLab: { en: 'RETURN TO LAB', zh: '返回实验室' },
+  copied: { en: 'Copied!', zh: '已复制' },
+  copy: { en: 'Copy', zh: '复制' },
+  copyFailed: { en: 'Select and copy the text below.', zh: '请选择下方文本并手动复制。' },
+  close: { en: 'Close', zh: '关闭' },
+  cv: { en: 'Download CV (PDF)', zh: '下载简历（PDF）' },
+  papers: { en: 'View Publications →', zh: '查看学术论文 →' },
+  raw: { en: 'RAW COLOR', zh: '原始色彩' },
+  gold: { en: 'GOLD FILTER', zh: '黑金滤镜' },
+  notFound: { en: 'This entry could not be found.', zh: '未找到这篇内容。' },
+  sample: { en: 'EXAMPLE CONTENT / REPLACE WITH YOUR RESEARCH', zh: '示例内容 / 请替换为你的真实研究' },
+  minute: { en: 'min read', zh: '分钟阅读' },
+  skip: { en: 'Show all text', zh: '立即显示全文' },
+  reset: { en: 'Center the laboratory', zh: '回到实验室中心' },
+  coordinate: { en: 'WORLD FRAME', zh: '世界坐标' },
+};

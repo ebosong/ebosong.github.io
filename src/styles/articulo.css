@@ -1,0 +1,27 @@
+#articulo { position: absolute; inset: 0; z-index: 25; background: var(--obsidian); overflow: auto; overscroll-behavior: contain; touch-action: pan-y; user-select: text; outline: none; animation: reader-enter 260ms ease-out both; }
+.article-inner { width: min(680px, calc(100vw - 48px)); margin: 0 auto; padding: 110px 0 96px; }
+.reader-toolbar { display: flex; gap: 20px; align-items: center; margin-bottom: 48px; }
+.reader-toolbar > span { font: 10px/1.6 var(--mono); color: var(--gold-mid); text-transform: uppercase; }
+.reader-toolbar .pixel-button:first-child { color: var(--obsidian); background: var(--gold); border-color: var(--gold); }
+.reader-toolbar .pixel-button:last-child:not(:first-child) { margin-left: auto; font-size: 9px; padding: 9px; }
+.article-meta { color: var(--gold-mid); font: 10px/1.8 var(--mono); margin-bottom: 20px; }
+#article-title { font: 500 28px/1.45 var(--serif); color: var(--gold-bright); margin: 0 0 36px; padding-bottom: 28px; border-bottom: 1px solid var(--gold-dim); }
+.markdown { font: 18px/1.7 var(--serif); overflow-wrap: anywhere; }
+.markdown h1 { font: 500 28px/1.5 var(--serif); margin: 36px 0 20px; }
+.markdown h2 { font: 500 22px/1.5 var(--serif); margin: 40px 0 16px; color: var(--gold-bright); }
+.markdown h3 { font-size: 20px; font-weight: 500; margin-top: 30px; }
+.markdown p { margin: 18px 0; }
+.markdown ul,.markdown ol { padding-left: 24px; }
+.markdown li { padding-left: 4px; margin-bottom: 8px; }
+.markdown blockquote { border-left: 3px solid var(--gold); margin: 28px 0; padding: 1px 0 1px 22px; font-style: italic; }
+.markdown pre { border: 1px solid var(--gold-dim); padding: 20px; overflow-x: auto; font: 0.85em/1.7 var(--mono); }
+.markdown code { font-family: var(--mono); font-size: 0.85em; color: var(--gold-bright); }
+.markdown pre code { font-size: inherit; }
+.markdown table { width: 100%; border-collapse: collapse; margin: 28px 0; font-size: 15px; }
+.markdown th,.markdown td { text-align: left; border: 1px solid var(--gold-dim); padding: 10px 12px; }
+.markdown th { font-weight: 500; color: var(--gold-bright); }
+.markdown img { max-width: 100%; height: auto; image-rendering: pixelated; filter: grayscale(1) sepia(0.55) hue-rotate(8deg) saturate(1.8) contrast(1.08); cursor: pointer; }
+.raw-color .markdown img { filter: none; }
+.reader-bottom-back { margin-top: 46px; }
+@keyframes reader-enter { from { transform: translateY(18px); opacity: 0; } to { transform: translateY(0); opacity: 1; } }
+@media (max-width: 700px) { .article-inner { padding-top: 88px; width: calc(100vw - 44px); } .reader-toolbar { margin-bottom: 32px; gap: 12px; } .reader-toolbar > span { font-size: 8px; } #article-title { font-size: 25px; } .markdown { font-size: 17px; } .markdown pre { font-size: 12px; padding: 14px; } .markdown table { font-size: 13px; } .markdown th,.markdown td { padding: 8px; } }
