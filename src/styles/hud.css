@@ -151,7 +151,6 @@ html[lang="zh"] .world-title {
   color: var(--gold);
   font: 10px/1.25 var(--mono);
   letter-spacing: 0.7px;
-  text-transform: uppercase;
   white-space: nowrap;
   will-change: transform;
 }
@@ -178,7 +177,6 @@ html[lang="zh"] .world-title {
   color: var(--gold-bright);
   font: 10px/1.2 var(--mono);
   letter-spacing: 0.6px;
-  text-transform: uppercase;
   white-space: nowrap;
 }
 .dog-status.show { display: block; }

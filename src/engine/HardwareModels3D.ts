@@ -371,6 +371,8 @@ export interface RoamingDogHandle {
     charging: boolean;
     battery: number;
     turbo: boolean;
+    climbY: number;
+    spinning: boolean;
     greetBounce: number;
     diveProgress: number;
     hovered: boolean;
@@ -503,12 +505,13 @@ export function createRoamingQuadruped(baseMats: PaletteMaterials): RoamingDogHa
   const setHover = createHoverHelper(root);
   return {
     root,
-    updateRoaming({ x, z, yaw, trotting, gaitPhase, resting, charging, battery, turbo, greetBounce, diveProgress, hovered, time }) {
+    updateRoaming({ x, z, yaw, trotting, gaitPhase, resting, charging, battery, turbo, climbY, spinning, greetBounce, diveProgress, hovered, time }) {
       setHover(hovered);
       const dive = clamp(diveProgress);
-      const diveArcY = dive > 0 ? Math.sin(Math.min(1, dive * 2.2) * Math.PI) * 0.28 - dive * dive * 1.45 : 0;
-      const diveScale = dive > 0.35 ? Math.max(0.05, 1 - (dive - 0.35) / 0.65) : 1;
-      root.position.set(x, diveArcY, z);
+      // Clean parabolic jump-in / jump-out arc: peaks around dive=0.35 then drops smoothly into shaft
+      const diveArcY = dive > 0 ? Math.sin(Math.min(1, dive * 1.9) * Math.PI) * 0.34 - Math.pow(Math.max(0, (dive - 0.35) / 0.65), 1.8) * 1.35 : 0;
+      const diveScale = dive > 0.45 ? Math.max(0.05, 1 - (dive - 0.45) / 0.55) : 1;
+      root.position.set(x, climbY + diveArcY, z);
       root.scale.setScalar(1.08 * diveScale);
       bodyRoot.rotation.y = yaw;
 
@@ -516,29 +519,31 @@ export function createRoamingQuadruped(baseMats: PaletteMaterials): RoamingDogHa
       const gait = trotting ? Math.sin(gaitPhase) : 0;
       const breath = Math.sin(t * (charging ? 2.2 : 3.0)) * 0.012;
       const trotHop = trotting ? Math.abs(gait) * (turbo ? 0.068 : 0.045) : 0;
+      const spinHop = spinning ? Math.abs(Math.sin(t * 12)) * 0.14 : 0;
       // Deep comfortable crouch when sitting in front of the charging dock!
-      const crouch = dive <= 0 ? (charging ? 0.175 : resting ? 0.055 : 0) : 0;
+      const crouch = dive <= 0 && !spinning ? (charging ? 0.175 : resting ? 0.055 : 0) : 0;
 
-      torsoGroup.position.y = 0.45 + breath + trotHop + greetBounce * 0.16 - crouch;
+      torsoGroup.position.y = 0.45 + breath + trotHop + spinHop + greetBounce * 0.16 - crouch;
       torsoGroup.rotation.z =
-        dive > 0
-          ? -dive * 0.92
-          : greetBounce > 0.05
-            ? 0.14 * greetBounce
-            : charging
-              ? 0.06 // slight attentive upward tilt facing the charger pylon
-              : resting
-                ? -0.05
-                : 0;
+        dive > 0.25
+          ? -(dive - 0.25) * 1.05
+          : spinning
+            ? 0.14
+            : greetBounce > 0.05
+              ? 0.14 * greetBounce
+              : charging
+                ? 0.06
+                : resting
+                  ? -0.05
+                  : 0;
 
       legs.forEach(leg => {
         const pairSign = leg.front * leg.side;
         if (charging && dive <= 0) {
-          // Neatly folded sitting/crouching quadruped charge stance!
           leg.hip.rotation.z = leg.front > 0 ? -0.52 : -0.78;
           leg.knee.rotation.z = leg.front > 0 ? 0.92 : 1.18;
         } else {
-          const swing = trotting ? gait * pairSign * (turbo ? 0.64 : 0.54) : 0;
+          const swing = trotting ? gait * pairSign * (turbo ? 0.64 : 0.54) : spinning ? Math.sin(t * 16) * pairSign * 0.45 : 0;
           const kneeBend = trotting ? Math.max(0, gait * pairSign) * 0.56 : resting ? 0.26 : 0;
           leg.hip.rotation.z = 0.12 + swing - (resting ? 0.14 : 0) + dive * 0.35;
           leg.knee.rotation.z = -0.26 - kneeBend;
@@ -554,11 +559,11 @@ export function createRoamingQuadruped(baseMats: PaletteMaterials): RoamingDogHa
         else seg.visible = i < lit;
       });
 
-      chargeGroup.visible = charging && dive <= 0.05;
+      chargeGroup.visible = (charging || spinning || climbY > 0.25) && dive <= 0.05;
       if (chargeGroup.visible) {
         sparks.forEach((sp, i) => {
-          const p = (t * 1.4 + i / sparks.length) % 1;
-          const ang = i * ((Math.PI * 2) / sparks.length) + t * 1.6;
+          const p = (t * (spinning ? 2.4 : 1.4) + i / sparks.length) % 1;
+          const ang = i * ((Math.PI * 2) / sparks.length) + t * (spinning ? 4.0 : 1.6);
           sp.position.set(Math.cos(ang) * 0.42, 0.08 + p * 0.58, Math.sin(ang) * 0.30);
           const sc = Math.sin(p * Math.PI);
           sp.scale.setScalar(Math.max(0.05, sc));

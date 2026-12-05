@@ -162,7 +162,7 @@ test('direct bilingual notes, browser back and invalid article are handled', asy
   await expect(page.locator('#article-title')).toHaveText('This entry could not be found.');
 });
 
-test('hidden hatch opens once, sends Go2 diving in first on second click, then enters abyss', async ({ page }) => {
+test('hidden hatch opens, sends iEbo diving in from front, and exits with iEbo emerging + lid auto-closing', async ({ page }) => {
   await page.goto('/');
   await page.mouse.click(272, 450);
   await expect(page.locator('#board-canvas')).toHaveAttribute('data-phase', 'HATCH_OPENING');
@@ -173,10 +173,18 @@ test('hidden hatch opens once, sends Go2 diving in first on second click, then e
   await expect(page.locator('#board-canvas')).toHaveAttribute('data-phase', 'ABYSS_ACTIVE', { timeout: 10000 });
   await page.mouse.move(950, 350);
   await page.screenshot({ path: 'test-results/sim2real-abyss.png' });
-  await page.keyboard.press('Escape'); await boardIdle(page);
+  // Exit abyss: iEbo leaps out front first, then hatch lid automatically closes back to BOARD_IDLE
+  await page.keyboard.press('Escape');
+  await expect(page.locator('#board-canvas')).toHaveAttribute('data-phase', 'DOG_EXITING_HATCH');
+  await boardIdle(page);
+  // Because the lid auto-closed, clicking once re-opens it, and clicking again enters abyss!
+  await page.mouse.click(272, 450);
+  await expect(page.locator('#board-canvas')).toHaveAttribute('data-phase', 'HATCH_OPENING');
+  await boardIdle(page);
   await page.mouse.click(272, 450);
   await expect(page.locator('#board-canvas')).toHaveAttribute('data-phase', 'ABYSS_ACTIVE', { timeout: 10000 });
-  await page.getByRole('button', { name: /RETURN TO LAB/ }).click(); await boardIdle(page);
+  await page.getByRole('button', { name: /RETURN TO LAB/ }).click();
+  await boardIdle(page);
 });
 
 test('keyboard, pan, retained camera, reduced motion, and muted preference', async ({ page }) => {

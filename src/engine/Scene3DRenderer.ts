@@ -188,6 +188,8 @@ export interface RoamingDogState {
   charging: boolean;
   battery: number;
   turbo: boolean;
+  climbY: number;
+  spinning: boolean;
   greetBounce: number;
   diveProgress: number;
   hovered: boolean;
