@@ -74,10 +74,11 @@ function isEntity(t: HitTarget): t is EntityId {
   return t === 'about' || t === 'publications' || t === 'projects' || t === 'notes' || t === 'contact';
 }
 
-const HOLD_MS = 500;
-const PULL_BLADE_PX = 42;
-const LIFT_ARM_PX = 40;
-const DOUBLE_CLICK_MS = 380;
+const HOLD_MS = 650;
+const PULL_BLADE_PX = 52;
+const LIFT_ARM_PX = 50;
+const DOUBLE_CLICK_MS = 400;
+const FLAG_TAP_DECAY_MS = 2200;
 const PROP_ANIM_MS = 1450;
 const DOG_DIVE_MS = 380;
 
@@ -99,7 +100,7 @@ export class LabBoardEngine {
   private scene3d: Scene3DRenderer;
   private hud: CanvasRenderingContext2D;
   private labelLayer: HTMLElement | null;
-  private entityLabelEls = new Map<EntityId, { wrap: HTMLDivElement; title: HTMLDivElement; hint: HTMLDivElement }>();
+  private entityLabelEls = new Map<EntityId, { wrap: HTMLDivElement; title: HTMLDivElement; hint: HTMLDivElement; bar: HTMLDivElement; fill: HTMLElement }>();
   private dogBubbleEl: HTMLDivElement | null = null;
   private propBubbleEls = new Map<LabPropId, HTMLDivElement>();
 
@@ -129,6 +130,8 @@ export class LabBoardEngine {
   private vrZoom = 0;
   private vrLastWheelTime = 0;
   private vrLastClickTime = 0;
+  private flagTaps = 0;
+  private flagLastTapTime = 0;
   private nudge: { entity: EntityId; until: number } | null = null;
   private propAnim = new Map<LabPropId, { start: number; bubbleUntil: number; clicks: number }>();
 
@@ -196,13 +199,17 @@ export class LabBoardEngine {
     for (const id of Object.keys(CENTERS) as EntityId[]) {
       const wrap = document.createElement('div');
       wrap.className = 'world-label';
-      const hint = document.createElement('div');
-      hint.className = 'world-hint';
       const title = document.createElement('div');
       title.className = 'world-title';
-      wrap.append(hint, title);
+      const hint = document.createElement('div');
+      hint.className = 'world-hint';
+      const bar = document.createElement('div');
+      bar.className = 'world-progress';
+      const fill = document.createElement('i');
+      bar.appendChild(fill);
+      wrap.append(title, hint, bar);
       this.labelLayer.appendChild(wrap);
-      this.entityLabelEls.set(id, { wrap, title, hint });
+      this.entityLabelEls.set(id, { wrap, title, hint, bar, fill });
     }
     this.dogBubbleEl = document.createElement('div');
     this.dogBubbleEl.className = 'world-bubble';
@@ -245,6 +252,7 @@ export class LabBoardEngine {
     this.pending = null;
     this.gesture = null;
     this.vrZoom = 0;
+    this.flagTaps = 0;
     this.nudge = null;
     this.activeEntity = id;
     this.savedCamera = { ...this.camera };
@@ -612,7 +620,22 @@ export class LabBoardEngine {
     }
 
     if (hit === 'contact') {
-      this.activateEntity('contact');
+      // Contact Waypoint Flag: Rapid 3x Tap to hoist the flag up the telescopic mast (1/3 -> 2/3 -> 3/3)!
+      const now = performance.now();
+      if (this.reduced) {
+        this.activateEntity('contact');
+        return;
+      }
+      if (now - this.flagLastTapTime > FLAG_TAP_DECAY_MS) this.flagTaps = 0;
+      this.flagTaps += 1;
+      this.flagLastTapTime = now;
+      if (this.flagTaps >= 3) {
+        this.flagTaps = 0;
+        this.activateEntity('contact');
+      } else {
+        this.audio.playWaypointReach();
+        this.nudge = { entity: 'contact', until: now + 1200 };
+      }
       return;
     }
 
@@ -806,8 +829,11 @@ export class LabBoardEngine {
       }
     }
 
-    if (this.vrZoom > 0 && time - this.vrLastWheelTime > 1200) {
-      this.vrZoom = Math.max(0, this.vrZoom - dtSec * 0.9);
+    if (this.vrZoom > 0 && time - this.vrLastWheelTime > 1400) {
+      this.vrZoom = Math.max(0, this.vrZoom - dtSec * 0.8);
+    }
+    if (this.flagTaps > 0 && time - this.flagLastTapTime > FLAG_TAP_DECAY_MS) {
+      this.flagTaps = 0;
     }
 
     if (this.tween) {
@@ -881,11 +907,11 @@ export class LabBoardEngine {
     const h = this.board.height;
 
     const offsetsY: Record<EntityId, number> = {
-      about: -98,
-      publications: -102,
-      projects: -96,
-      notes: -68,
-      contact: -104,
+      about: -92,
+      publications: -96,
+      projects: -92,
+      notes: -62,
+      contact: -98,
     };
 
     for (const id of Object.keys(CENTERS) as EntityId[]) {
@@ -903,11 +929,26 @@ export class LabBoardEngine {
       const titleText = labels[id][this.locale];
       if (entry.title.textContent !== titleText) entry.title.textContent = titleText;
 
+      // Compute live gesture progress (0..1) for this entity
+      let liveProgress = 0;
+      if (this.gesture?.entity === id) liveProgress = this.gesture.progress;
+      else if (id === 'notes' && this.vrZoom > 0.02) liveProgress = this.vrZoom;
+      else if (id === 'contact' && this.flagTaps > 0) liveProgress = this.flagTaps / 3;
+
       const hwId = ENTITY_TO_HW[id];
-      const showHint = hovered || nudged;
-      const hintText = gestureHints[hwId][this.locale];
+      let hintText = gestureHints[hwId][this.locale];
+      if (id === 'contact' && this.flagTaps > 0) {
+        hintText = this.locale === 'en' ? `HOIST ${this.flagTaps}/3 — TAP AGAIN` : `升旗 ${this.flagTaps}/3 · 继续点击`;
+      } else if (liveProgress > 0.02) {
+        const pct = Math.round(liveProgress * 100);
+        hintText = `${gestureHints[hwId][this.locale]} ${pct}%`;
+      }
       if (entry.hint.textContent !== hintText) entry.hint.textContent = hintText;
-      entry.hint.className = `world-hint${showHint ? ' visible' : ''}${nudged ? ' nudged' : ''}`;
+      entry.hint.className = `world-hint${nudged || liveProgress > 0.02 ? ' nudged' : ''}`;
+
+      entry.bar.className = `world-progress${liveProgress > 0.02 ? ' active' : ''}`;
+      if (liveProgress > 0.02) entry.fill.style.width = `${Math.round(liveProgress * 100)}%`;
+
       entry.wrap.className = `world-label${hovered ? ' hovered' : ''}`;
       entry.wrap.style.display = 'flex';
 
@@ -915,9 +956,8 @@ export class LabBoardEngine {
       const cssY = Math.round((p.y + offsetsY[id]) * scaleY);
       entry.wrap.style.transform = `translate3d(${cssX}px, ${cssY}px, 0) translate(-50%, -100%)`;
 
-      // Register generous logical hit box for clicking/dragging on label
-      const boxW = Math.max(44, (titleText.length * (this.locale === 'zh' ? 10 : 7)) + 10);
-      this.labelBoxes.push({ id, x: p.x - boxW / 2, y: p.y + offsetsY[id] - 14, w: boxW, h: 18 });
+      const boxW = Math.max(60, titleText.length * (this.locale === 'zh' ? 12 : 9) + 16);
+      this.labelBoxes.push({ id, x: p.x - boxW / 2, y: p.y + offsetsY[id] - 28, w: boxW, h: 32 });
     }
 
     // Dog bubble (crisp native-DPR DOM)
@@ -991,6 +1031,8 @@ export class LabBoardEngine {
           }
         } else if (id === 'notes' && this.vrZoom > 0.01) {
           basePose.amount = this.vrZoom * 0.9;
+        } else if (id === 'contact' && this.flagTaps > 0) {
+          basePose.amount = (this.flagTaps / 3) * 0.9;
         }
         poses.set(id, basePose);
       }

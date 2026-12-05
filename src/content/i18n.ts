@@ -8,14 +8,14 @@ export const labels: Record<EntityId, LocalizedText> = {
   contact: { en: 'Contact', zh: '联系方式' },
 };
 
-// Distinct physical gesture prompt per hardware entity
+// 5 completely distinct physical interaction gestures (zero plain single-clicks!)
 export const gestureHints: Record<HardwareId, LocalizedText> = {
   sensor: { en: 'HOLD TO SCAN', zh: '长按扫描' },
-  gpu: { en: 'PULL BLADE ↘', zh: '拉出刀片 ↘' },
-  dog: { en: 'DRAG TO WALK', zh: '拖动走步' },
-  arms: { en: 'PULL UP TO GRASP', zh: '上拉夹取' },
-  vr: { en: 'SCROLL OR 2× CLICK', zh: '滚轮推近 / 双击' },
-  flag: { en: 'CLICK TO HOIST', zh: '点击升旗' },
+  gpu: { en: 'PULL BLADE ↘', zh: '向右下拉出刀片 ↘' },
+  dog: { en: 'CLICK TO PET', zh: '点击互动' },
+  arms: { en: 'DRAG UP ↑ TO GRASP', zh: '向上拉取方块 ↑' },
+  vr: { en: 'SCROLL / 2× CLICK', zh: '滚轮推近 / 双击' },
+  flag: { en: 'TAP 3× TO HOIST', zh: '连点 3 次升旗' },
 };
 
 export const returnHints: Record<EntityId, LocalizedText> = {

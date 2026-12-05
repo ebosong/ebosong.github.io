@@ -396,6 +396,247 @@ function createWhiteboardProp(base: PaletteMaterials): AnimatedLabProp {
   };
 }
 
+/** 7. Vicon Motion-Capture Camera Tower (Click -> sweeps IR camera ring!) */
+function createMocapProp(base: PaletteMaterials): AnimatedLabProp {
+  const m = cloneMats(base);
+  const root = new THREE.Group();
+
+  const baseBox = new THREE.Mesh(new THREE.BoxGeometry(0.32, 0.08, 0.32), m.mid);
+  baseBox.position.y = 0.04;
+  const mast = new THREE.Mesh(new THREE.BoxGeometry(0.08, 0.96, 0.08), m.primary);
+  mast.position.y = 0.52;
+  root.add(baseBox, mast);
+
+  const camHead = new THREE.Group();
+  camHead.position.y = 1.02;
+  const body = new THREE.Mesh(new THREE.BoxGeometry(0.18, 0.14, 0.22), m.light);
+  const irRing = new THREE.Mesh(new THREE.BoxGeometry(0.14, 0.10, 0.04), m.emissive);
+  irRing.position.z = 0.11;
+  camHead.add(body, irRing);
+  root.add(camHead);
+
+  enableShadows(root);
+  const setHover = createHoverSetter(root);
+  return {
+    id: 'mocap',
+    root,
+    update(time, hovered, activeFrac) {
+      setHover(hovered);
+      const t = time * 0.001;
+      camHead.rotation.y = activeFrac > 0 ? Math.sin(activeFrac * Math.PI * 4) * 0.85 : Math.sin(t * 1.2) * 0.22;
+      irRing.visible = activeFrac > 0 ? Math.sin(t * 26) > -0.2 : true;
+    },
+  };
+}
+
+/** 8. Dual-Monitor Teleop Console Desk (Click -> telemetry screens flash!) */
+function createConsoleProp(base: PaletteMaterials): AnimatedLabProp {
+  const m = cloneMats(base);
+  const root = new THREE.Group();
+
+  const desk = new THREE.Mesh(new THREE.BoxGeometry(0.76, 0.06, 0.44), m.primary);
+  desk.position.y = 0.38;
+  root.add(desk);
+  for (const lx of [-0.33, 0.33]) {
+    for (const lz of [-0.17, 0.17]) {
+      const leg = new THREE.Mesh(new THREE.BoxGeometry(0.05, 0.38, 0.05), m.mid);
+      leg.position.set(lx, 0.19, lz);
+      root.add(leg);
+    }
+  }
+
+  const screens: THREE.Mesh[] = [];
+  for (const sx of [-0.17, 0.17]) {
+    const mon = new THREE.Mesh(new THREE.BoxGeometry(0.30, 0.24, 0.05), m.dark);
+    mon.position.set(sx, 0.56, -0.08);
+    mon.rotation.y = sx < 0 ? 0.15 : -0.15;
+    const glow = new THREE.Mesh(new THREE.BoxGeometry(0.24, 0.16, 0.02), m.emissive);
+    glow.position.set(sx, 0.56, -0.045);
+    glow.rotation.y = mon.rotation.y;
+    screens.push(glow);
+    root.add(mon, glow);
+  }
+  const kb = new THREE.Mesh(new THREE.BoxGeometry(0.36, 0.03, 0.14), m.light);
+  kb.position.set(0, 0.425, 0.10);
+  root.add(kb);
+
+  enableShadows(root);
+  const setHover = createHoverSetter(root);
+  return {
+    id: 'console',
+    root,
+    update(time, hovered, activeFrac) {
+      setHover(hovered);
+      const t = time * 0.001;
+      screens.forEach((s, i) => {
+        s.scale.y = activeFrac > 0 ? 0.4 + Math.abs(Math.sin(t * 16 + i)) * 0.6 : hovered ? 0.85 + Math.sin(t * 6 + i) * 0.15 : 1;
+      });
+    },
+  };
+}
+
+/** 9. VLA Benchmark Cube Bin (Click -> manipulation cubes juggle in the air!) */
+function createCubeBinProp(base: PaletteMaterials): AnimatedLabProp {
+  const m = cloneMats(base);
+  const root = new THREE.Group();
+
+  const binBase = new THREE.Mesh(new THREE.BoxGeometry(0.56, 0.18, 0.48), m.mid);
+  binBase.position.y = 0.09;
+  const binRim = new THREE.Mesh(new THREE.BoxGeometry(0.60, 0.04, 0.52), m.primary);
+  binRim.position.y = 0.19;
+  root.add(binBase, binRim);
+
+  const cubes: THREE.Mesh[] = [];
+  const coords: [number, number][] = [[-0.14, -0.10], [0.14, -0.08], [0, 0.12], [0.14, 0.12]];
+  for (let i = 0; i < coords.length; i++) {
+    const [cx, cz] = coords[i];
+    const c = new THREE.Mesh(new THREE.BoxGeometry(0.13, 0.13, 0.13), i % 2 === 0 ? m.light : m.emissive);
+    c.position.set(cx, 0.25, cz);
+    cubes.push(c);
+    root.add(c);
+  }
+
+  enableShadows(root);
+  const setHover = createHoverSetter(root);
+  return {
+    id: 'cubebin',
+    root,
+    update(time, hovered, activeFrac) {
+      setHover(hovered);
+      const t = time * 0.001;
+      cubes.forEach((c, i) => {
+        if (activeFrac > 0) {
+          const p = Math.max(0, Math.min(1, activeFrac * 1.35 - i * 0.12));
+          c.position.y = 0.25 + Math.sin(p * Math.PI) * 0.44;
+          c.rotation.y = p * Math.PI * 2;
+        } else {
+          c.position.y = 0.25 + (hovered ? Math.abs(Math.sin(t * 5 + i)) * 0.05 : 0);
+          c.rotation.y = i * 0.4;
+        }
+      });
+    },
+  };
+}
+
+/** 10. Mini Wheeled SLAM Rover (Click -> 360° mapping spin in place!) */
+function createRoverProp(base: PaletteMaterials): AnimatedLabProp {
+  const m = cloneMats(base);
+  const root = new THREE.Group();
+
+  const rover = new THREE.Group();
+  root.add(rover);
+
+  const lower = new THREE.Mesh(new THREE.BoxGeometry(0.42, 0.10, 0.42), m.primary);
+  lower.position.y = 0.11;
+  const upper = new THREE.Mesh(new THREE.BoxGeometry(0.36, 0.08, 0.36), m.light);
+  upper.position.y = 0.26;
+  const dome = new THREE.Mesh(new THREE.BoxGeometry(0.16, 0.10, 0.16), m.dark);
+  dome.position.y = 0.35;
+  const scanDot = new THREE.Mesh(new THREE.BoxGeometry(0.17, 0.03, 0.17), m.emissive);
+  scanDot.position.y = 0.36;
+  rover.add(lower, upper, dome, scanDot);
+
+  for (const wx of [-0.22, 0.22]) {
+    const wheel = new THREE.Mesh(new THREE.BoxGeometry(0.06, 0.14, 0.16), m.dark);
+    wheel.position.set(wx, 0.07, 0);
+    rover.add(wheel);
+  }
+  for (const [px, pz] of [[-0.14, -0.14], [0.14, -0.14], [-0.14, 0.14], [0.14, 0.14]]) {
+    const pillar = new THREE.Mesh(new THREE.BoxGeometry(0.035, 0.12, 0.035), m.mid);
+    pillar.position.set(px, 0.19, pz);
+    rover.add(pillar);
+  }
+
+  enableShadows(root);
+  const setHover = createHoverSetter(root);
+  return {
+    id: 'rover',
+    root,
+    update(time, hovered, activeFrac) {
+      setHover(hovered);
+      const t = time * 0.001;
+      rover.rotation.y = activeFrac > 0 ? activeFrac * Math.PI * 2 : hovered ? Math.sin(t * 4) * 0.25 : 0.4;
+      rover.position.y = activeFrac > 0 ? Math.abs(Math.sin(activeFrac * Math.PI * 4)) * 0.04 : 0;
+    },
+  };
+}
+
+/** 11. Compact OXE Dataset RAID Storage Cube (Click -> disk LED cascade!) */
+function createNasProp(base: PaletteMaterials): AnimatedLabProp {
+  const m = cloneMats(base);
+  const root = new THREE.Group();
+
+  const box = new THREE.Mesh(new THREE.BoxGeometry(0.46, 0.46, 0.44), m.primary);
+  box.position.y = 0.23;
+  const top = new THREE.Mesh(new THREE.BoxGeometry(0.48, 0.04, 0.46), m.light);
+  top.position.y = 0.47;
+  root.add(box, top);
+
+  const leds: THREE.Mesh[] = [];
+  for (let i = 0; i < 4; i++) {
+    const bay = new THREE.Mesh(new THREE.BoxGeometry(0.08, 0.30, 0.04), m.dark);
+    bay.position.set(-0.15 + i * 0.10, 0.22, 0.22);
+    const led = new THREE.Mesh(new THREE.BoxGeometry(0.04, 0.04, 0.03), m.emissive);
+    led.position.set(-0.15 + i * 0.10, 0.34, 0.235);
+    leds.push(led);
+    root.add(bay, led);
+  }
+
+  enableShadows(root);
+  const setHover = createHoverSetter(root);
+  return {
+    id: 'nas',
+    root,
+    update(time, hovered, activeFrac) {
+      setHover(hovered);
+      const t = time * 0.001;
+      const speed = activeFrac > 0 ? 16 : hovered ? 8 : 2.5;
+      const activeIdx = Math.floor(t * speed) % 4;
+      leds.forEach((l, i) => { l.visible = activeFrac > 0 ? i <= activeIdx : i === activeIdx; });
+    },
+  };
+}
+
+/** 12. Cozy Voxel Lab Cactus / Bonsai (Click -> blooms a tiny glowing golden flower!) */
+function createPlantProp(base: PaletteMaterials): AnimatedLabProp {
+  const m = cloneMats(base);
+  const root = new THREE.Group();
+
+  const pot = new THREE.Mesh(new THREE.BoxGeometry(0.32, 0.24, 0.32), m.primary);
+  pot.position.y = 0.12;
+  const potRim = new THREE.Mesh(new THREE.BoxGeometry(0.36, 0.05, 0.36), m.light);
+  potRim.position.y = 0.25;
+  const soil = new THREE.Mesh(new THREE.BoxGeometry(0.28, 0.04, 0.28), m.dark);
+  soil.position.y = 0.26;
+  root.add(pot, potRim, soil);
+
+  const stem = new THREE.Mesh(new THREE.BoxGeometry(0.14, 0.36, 0.14), m.mid);
+  stem.position.y = 0.44;
+  const armL = new THREE.Mesh(new THREE.BoxGeometry(0.10, 0.16, 0.10), m.mid);
+  armL.position.set(-0.12, 0.46, 0);
+  const armR = new THREE.Mesh(new THREE.BoxGeometry(0.10, 0.14, 0.10), m.mid);
+  armR.position.set(0.12, 0.40, 0);
+  const flower = new THREE.Mesh(new THREE.BoxGeometry(0.11, 0.09, 0.11), m.emissive);
+  flower.position.y = 0.65;
+  flower.scale.setScalar(0.01);
+  root.add(stem, armL, armR, flower);
+
+  enableShadows(root);
+  const setHover = createHoverSetter(root);
+  return {
+    id: 'plant',
+    root,
+    update(time, hovered, activeFrac, clickCount) {
+      setHover(hovered);
+      const t = time * 0.001;
+      const bloomed = clickCount > 0 || activeFrac > 0;
+      const targetScale = activeFrac > 0 ? 1.25 : bloomed ? 1.0 : hovered ? 0.5 : 0.01;
+      flower.scale.setScalar(targetScale);
+      flower.rotation.y = t * 2.2;
+    },
+  };
+}
+
 export function createAllLabProps(base: PaletteMaterials): Map<LabPropId, AnimatedLabProp> {
   const map = new Map<LabPropId, AnimatedLabProp>();
   const list = [
@@ -405,6 +646,12 @@ export function createAllLabProps(base: PaletteMaterials): Map<LabPropId, Animat
     createShelfProp(base),
     createChargerProp(base),
     createWhiteboardProp(base),
+    createMocapProp(base),
+    createConsoleProp(base),
+    createCubeBinProp(base),
+    createRoverProp(base),
+    createNasProp(base),
+    createPlantProp(base),
   ];
   for (const prop of list) map.set(prop.id, prop);
   return map;

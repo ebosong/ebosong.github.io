@@ -53,39 +53,42 @@ test('all 5 hardware entities respond to distinct gestures and outer wings requi
   await page.mouse.click(1168, 435);
   await expect(page.locator('#board-canvas')).toHaveAttribute('data-phase', 'BOARD_IDLE');
 
-  // 1. About Me (Stereo RGB-D + Livox at 720, 400): Press & Hold to scan
+  // 1. About Me (Stereo RGB-D + Livox at 720, 400): Press & Hold (650ms) to scan
   await page.mouse.move(720, 400);
   await page.mouse.down();
-  await page.waitForTimeout(600);
+  await page.waitForTimeout(760);
   await page.mouse.up();
   await expect(page).toHaveURL(/#\/en\/about$/);
   await expect(page.locator('#rotulo')).toBeVisible();
   await page.keyboard.press('Escape'); await boardIdle(page);
 
-  // 2. Pan up to Publications (GPU Compute Rack at 272, 310): Pull blade out ↘
-  for (let i = 0; i < 5; i++) await page.keyboard.press('ArrowUp');
-  await page.mouse.move(272, 310);
+  // 2. Pan up to Publications (GPU Compute Rack at 384, 320): Pull blade out ↘
+  for (let i = 0; i < 4; i++) await page.keyboard.press('ArrowUp');
+  await page.mouse.move(384, 320);
   await page.mouse.down();
-  await page.mouse.move(340, 370, { steps: 8 });
+  await page.mouse.move(465, 390, { steps: 10 });
   await page.mouse.up();
   await expect(page).toHaveURL(/#\/en\/publications$/);
   await expect(page.locator('#rotulo')).toBeVisible();
   await page.keyboard.press('Escape'); await boardIdle(page);
 
-  // 3. Pan down to Contact (Waypoint Flag at 1056, 560): Single-click to hoist & ping
-  for (let i = 0; i < 10; i++) await page.keyboard.press('ArrowDown');
-  await page.mouse.click(1056, 560);
+  // 3. Pan down to Contact (Waypoint Flag at 944, 550): Rapid 3x Tap to hoist (1 tap does NOT open!)
+  for (let i = 0; i < 8; i++) await page.keyboard.press('ArrowDown');
+  await page.mouse.click(944, 550);
+  await expect(page.locator('#board-canvas')).toHaveAttribute('data-phase', 'BOARD_IDLE');
+  await page.mouse.click(944, 550);
+  await page.mouse.click(944, 550);
   await expect(page).toHaveURL(/#\/en\/contact$/);
   await expect(page.locator('#rotulo')).toBeVisible();
   await page.keyboard.press('Escape'); await boardIdle(page);
 
-  // 4. Pan up-right to discover outer-right Projects (ALOHA Dual-Arm at 656, 210): Pull UP to grasp & lift cube
-  for (let i = 0; i < 5; i++) await page.keyboard.press('ArrowUp');
-  for (let i = 0; i < 20; i++) await page.keyboard.press('ArrowRight');
+  // 4. Pan right to discover outer-right Projects (ALOHA Dual-Arm at 736, 260): Pull UP to grasp & lift cube
+  for (let i = 0; i < 4; i++) await page.keyboard.press('ArrowUp');
+  for (let i = 0; i < 16; i++) await page.keyboard.press('ArrowRight');
   await page.screenshot({ path: 'test-results/desktop-pan-right.png', animations: 'disabled' });
-  await page.mouse.move(656, 210);
+  await page.mouse.move(736, 260);
   await page.mouse.down();
-  await page.mouse.move(656, 130, { steps: 8 });
+  await page.mouse.move(736, 170, { steps: 10 });
   await page.mouse.up();
   await expect(page).toHaveURL(/#\/en\/projects$/);
   await expect(page.locator('#board-canvas')).toHaveAttribute('data-phase', 'ENTITY_ACTIVE');
@@ -93,10 +96,10 @@ test('all 5 hardware entities respond to distinct gestures and outer wings requi
   await page.screenshot({ path: 'test-results/projects-arms.png', animations: 'disabled' });
   await page.keyboard.press('Escape'); await boardIdle(page);
 
-  // 5. Pan far left to discover outer-left Blogs & Notes (VR Headset at 672, 475): Double-click to enter VR POV
-  for (let i = 0; i < 40; i++) await page.keyboard.press('ArrowLeft');
+  // 5. Pan far left to discover outer-left Blogs & Notes (VR Headset at 592, 425): Double-click to enter VR POV
+  for (let i = 0; i < 32; i++) await page.keyboard.press('ArrowLeft');
   await page.screenshot({ path: 'test-results/desktop-pan-left.png', animations: 'disabled' });
-  await page.mouse.dblclick(672, 475);
+  await page.mouse.dblclick(592, 425);
   await expect(page).toHaveURL(/#\/en\/notes$/);
   await expect(page.locator('#rotulo')).toBeVisible();
   await page.keyboard.press('Escape'); await boardIdle(page);

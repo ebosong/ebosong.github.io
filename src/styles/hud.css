@@ -63,7 +63,7 @@
 .sound-glyph.muted i { height: 2px; }
 .index-glyph { font-size: 13px; margin-left: 2px; }
 
-/* Native-DPR razor-sharp floating hardware labels & Easter-egg bubbles (pointer-events: none -> unified canvas gestures) */
+/* Native-DPR razor-sharp BIG pixel-style hardware titles, always-visible gesture badges & live progress bar */
 .label-layer {
   position: absolute;
   inset: 0;
@@ -82,14 +82,19 @@
   will-change: transform;
 }
 .world-title {
-  padding: 4px 10px;
-  background: rgba(10, 10, 12, 0.92);
-  border-bottom: 1px solid var(--gold-dim);
-  color: var(--gold);
-  font: 500 15px/1.2 var(--serif);
-  letter-spacing: 0.4px;
+  padding: 6px 12px;
+  background: rgba(10, 10, 12, 0.94);
+  border: 1px solid var(--gold-dim);
+  box-shadow: 3px 3px 0 var(--obsidian);
+  color: var(--gold-bright);
+  font: 400 18px/1.15 var(--pixel);
+  letter-spacing: 0.6px;
   white-space: nowrap;
   transition: background 120ms ease, color 120ms ease, border-color 120ms ease;
+}
+html[lang="zh"] .world-title {
+  font: 700 18px/1.2 "Fusion Pixel", "Microsoft YaHei", "PingFang SC", sans-serif;
+  letter-spacing: 2px;
 }
 .world-label.hovered .world-title {
   background: var(--gold);
@@ -97,21 +102,43 @@
   border-color: var(--gold-bright);
 }
 .world-hint {
-  display: none;
-  padding: 3px 7px;
-  background: rgba(10, 10, 12, 0.94);
-  border: 1px solid var(--gold-dim);
-  color: var(--gold-bright);
+  display: block;
+  padding: 3px 8px;
+  background: rgba(10, 10, 12, 0.90);
+  border: 1px solid rgba(181, 144, 61, 0.45);
+  color: var(--gold);
   font: 10px/1.2 var(--mono);
   letter-spacing: 0.8px;
   text-transform: uppercase;
   white-space: nowrap;
+  opacity: 0.82;
+  transition: opacity 120ms ease, background 120ms ease, color 120ms ease, border-color 120ms ease;
 }
-.world-hint.visible { display: block; }
+.world-label.hovered .world-hint {
+  opacity: 1;
+  border-color: var(--gold);
+  color: var(--gold-bright);
+}
 .world-hint.nudged {
+  opacity: 1;
   background: var(--gold);
   color: var(--obsidian);
-  border-color: var(--gold);
+  border-color: var(--gold-bright);
+}
+.world-progress {
+  display: none;
+  width: 96px;
+  height: 6px;
+  padding: 1px;
+  background: var(--obsidian);
+  border: 1px solid var(--gold);
+}
+.world-progress.active { display: block; }
+.world-progress > i {
+  display: block;
+  height: 100%;
+  width: 0%;
+  background: var(--gold-bright);
 }
 .world-bubble {
   position: absolute;
