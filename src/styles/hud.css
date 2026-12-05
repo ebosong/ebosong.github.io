@@ -160,6 +160,77 @@ html[lang="zh"] .world-title {
   color: var(--obsidian);
   border-color: var(--gold-bright);
 }
+.dog-hud {
+  position: absolute;
+  top: 0;
+  left: 0;
+  display: none;
+  flex-direction: column;
+  align-items: center;
+  gap: 3px;
+  will-change: transform;
+}
+.dog-status {
+  display: none;
+  padding: 3px 8px;
+  background: rgba(10, 10, 12, 0.94);
+  border: 1px solid var(--gold-dim);
+  color: var(--gold-bright);
+  font: 10px/1.2 var(--mono);
+  letter-spacing: 0.6px;
+  text-transform: uppercase;
+  white-space: nowrap;
+}
+.dog-status.show { display: block; }
+.dog-status.active {
+  background: var(--gold);
+  color: var(--obsidian);
+  border-color: var(--gold-bright);
+}
+.dog-bat {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 2px 6px;
+  background: rgba(10, 10, 12, 0.90);
+  border: 1px solid rgba(181, 144, 61, 0.65);
+  color: var(--gold);
+  font: 9px/1 var(--mono);
+  letter-spacing: 0.5px;
+  white-space: nowrap;
+}
+.dog-bat.charging {
+  border-color: var(--gold-bright);
+  color: var(--gold-bright);
+}
+.dog-bat.low {
+  border-color: #d97736;
+  color: #f4a261;
+}
+.dog-bat-bar {
+  position: relative;
+  display: inline-block;
+  width: 28px;
+  height: 7px;
+  padding: 1px;
+  border: 1px solid currentColor;
+  background: var(--obsidian);
+}
+.dog-bat-bar::after {
+  content: '';
+  position: absolute;
+  right: -3px;
+  top: 1px;
+  width: 2px;
+  height: 3px;
+  background: currentColor;
+}
+.dog-bat-bar > i {
+  display: block;
+  height: 100%;
+  width: 100%;
+  background: currentColor;
+}
 
 /* Anchored directly below the top-right INDEX button — zero collision with top-left wordmark */
 #piezas {

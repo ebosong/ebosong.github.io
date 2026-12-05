@@ -185,6 +185,9 @@ export interface RoamingDogState {
   trotting: boolean;
   gaitPhase: number;
   resting: boolean;
+  charging: boolean;
+  battery: number;
+  turbo: boolean;
   greetBounce: number;
   diveProgress: number;
   hovered: boolean;
@@ -193,6 +196,9 @@ export interface RoamingDogState {
 export interface PropRenderState {
   activeFrac: number;
   clickCount: number;
+  toggled: boolean;
+  stage: number;
+  progress: number;
 }
 
 export class Scene3DRenderer {
@@ -205,6 +211,7 @@ export class Scene3DRenderer {
   private postMat: THREE.ShaderMaterial;
 
   private floorGroup = new THREE.Group();
+  private perimeterGroup = new THREE.Group();
   private pathLines: THREE.LineSegments;
   private pathGoal: THREE.Mesh;
 
@@ -311,7 +318,7 @@ export class Scene3DRenderer {
       this.scene.add(rig.root);
     }
 
-    // Build all 6 scattered interactive voxel lab props / Easter eggs
+    // Build all 16 scattered interactive voxel lab props / Easter eggs
     this.props = createAllLabProps(mats);
     for (const def of LAB_PROPS) {
       const prop = this.props.get(def.id)!;
@@ -319,6 +326,10 @@ export class Scene3DRenderer {
       prop.root.scale.setScalar(1.06);
       this.scene.add(prop.root);
     }
+
+    // Build architectural Black & Gold arena perimeter (curbs, corner truss towers, outer cabinets & crates)
+    this.buildLabPerimeter(mats);
+    this.scene.add(this.perimeterGroup);
 
     // Build autonomous roaming Unitree Go2 companion
     this.roamingDog = createRoamingQuadruped(mats);
@@ -447,6 +458,127 @@ export class Scene3DRenderer {
     }
   }
 
+  private buildLabPerimeter(m: ReturnType<typeof createPaletteMaterials>): void {
+    const B = 7.4;
+
+    // 1. 4 Corner Vicon Truss Pillars with glowing overhead calibration beacons
+    for (const cx of [-B, B]) {
+      for (const cz of [-B, B]) {
+        const plinth = new THREE.Mesh(new THREE.BoxGeometry(0.62, 0.22, 0.62), m.mid);
+        plinth.position.set(cx, 0.11, cz);
+        const col = new THREE.Mesh(new THREE.BoxGeometry(0.32, 1.55, 0.32), m.primary);
+        col.position.set(cx, 0.92, cz);
+        const cap = new THREE.Mesh(new THREE.BoxGeometry(0.42, 0.08, 0.42), m.light);
+        cap.position.set(cx, 1.72, cz);
+        const beacon = new THREE.Mesh(new THREE.BoxGeometry(0.18, 0.12, 0.18), m.emissive);
+        beacon.position.set(cx, 1.82, cz);
+        this.perimeterGroup.add(plinth, col, cap, beacon);
+      }
+    }
+
+    // 2. Low architectural arena safety curbs framing the 4 perimeter walls (leaving sleek axis gates)
+    const curbSegments = [-4.6, 4.6];
+    for (const seg of curbSegments) {
+      for (const side of [-B, B]) {
+        // North / South horizontal curbs
+        const curbZ = new THREE.Mesh(new THREE.BoxGeometry(4.4, 0.18, 0.24), m.mid);
+        curbZ.position.set(seg, 0.09, side);
+        const trimZ = new THREE.Mesh(new THREE.BoxGeometry(4.4, 0.04, 0.26), m.light);
+        trimZ.position.set(seg, 0.19, side);
+        this.perimeterGroup.add(curbZ, trimZ);
+
+        // East / West vertical curbs
+        const curbX = new THREE.Mesh(new THREE.BoxGeometry(0.24, 0.18, 4.4), m.mid);
+        curbX.position.set(side, 0.09, seg);
+        const trimX = new THREE.Mesh(new THREE.BoxGeometry(0.26, 0.04, 4.4), m.light);
+        trimX.position.set(side, 0.19, seg);
+        this.perimeterGroup.add(curbX, trimX);
+      }
+    }
+
+    // 3. Outer bay bollards with tiny glowing amber tops at cardinal entryways
+    for (const [bx, bz] of [
+      [-1.8, -B], [1.8, -B], [-1.8, B], [1.8, B],
+      [-B, -1.8], [-B, 1.8], [B, -1.8], [B, 1.8],
+    ]) {
+      const post = new THREE.Mesh(new THREE.BoxGeometry(0.22, 0.44, 0.22), m.primary);
+      post.position.set(bx, 0.22, bz);
+      const top = new THREE.Mesh(new THREE.BoxGeometry(0.16, 0.06, 0.16), m.emissive);
+      top.position.set(bx, 0.47, bz);
+      this.perimeterGroup.add(post, top);
+    }
+
+    // 4. Atmospheric outer robotics lab equipment clusters (Pelican cases, battery lockers, auxiliary server bays)
+    const addCrateStack = (x: number, z: number, tall: boolean) => {
+      const c1 = new THREE.Mesh(new THREE.BoxGeometry(0.76, 0.42, 0.56), m.primary);
+      c1.position.set(x, 0.21, z);
+      const l1 = new THREE.Mesh(new THREE.BoxGeometry(0.78, 0.05, 0.58), m.light);
+      l1.position.set(x, 0.43, z);
+      this.perimeterGroup.add(c1, l1);
+      if (tall) {
+        const c2 = new THREE.Mesh(new THREE.BoxGeometry(0.54, 0.34, 0.44), m.mid);
+        c2.position.set(x - 0.06, 0.62, z);
+        const latch = new THREE.Mesh(new THREE.BoxGeometry(0.14, 0.05, 0.04), m.emissive);
+        latch.position.set(x - 0.06, 0.68, z + 0.23);
+        this.perimeterGroup.add(c2, latch);
+      }
+    };
+
+    const addCabinet = (x: number, z: number, rotY = 0) => {
+      const g = new THREE.Group();
+      g.position.set(x, 0, z);
+      g.rotation.y = rotY;
+      const body = new THREE.Mesh(new THREE.BoxGeometry(0.68, 1.02, 0.54), m.mid);
+      body.position.y = 0.51;
+      const top = new THREE.Mesh(new THREE.BoxGeometry(0.70, 0.05, 0.56), m.light);
+      top.position.y = 1.04;
+      const panel = new THREE.Mesh(new THREE.BoxGeometry(0.56, 0.78, 0.04), m.dark);
+      panel.position.set(0, 0.50, 0.26);
+      const led = new THREE.Mesh(new THREE.BoxGeometry(0.28, 0.04, 0.03), m.emissive);
+      led.position.set(0, 0.80, 0.28);
+      g.add(body, top, panel, led);
+      this.perimeterGroup.add(g);
+    };
+
+    const addCableTray = (x: number, z: number, w: number, d: number) => {
+      const tray = new THREE.Mesh(new THREE.BoxGeometry(w, 0.06, d), m.dark);
+      tray.position.set(x, 0.03, z);
+      const stripe = new THREE.Mesh(new THREE.BoxGeometry(w * 0.85, 0.02, d * 0.32), m.primary);
+      stripe.position.set(x, 0.065, z);
+      this.perimeterGroup.add(tray, stripe);
+    };
+
+    // Populate all 4 outer flanks cleanly outside the patrol arena
+    addCabinet(-6.6, -5.6, 0.35);
+    addCabinet(-5.4, -6.5, 0.15);
+    addCrateStack(-3.6, -6.6, true);
+
+    addCrateStack(4.2, -6.5, true);
+    addCabinet(5.8, -6.0, -0.3);
+    addCrateStack(6.7, -1.2, false);
+
+    addCabinet(-6.5, 5.2, 0.6);
+    addCrateStack(-3.2, 6.5, true);
+    addCrateStack(-1.4, 6.6, false);
+
+    addCrateStack(3.4, 6.5, true);
+    addCabinet(6.4, 2.2, -Math.PI / 2);
+    addCrateStack(6.5, 5.6, false);
+
+    // Subtle floor cable conduits bridging hardware clusters toward perimeter racks
+    addCableTray(-5.4, -3.5, 0.24, 1.8);
+    addCableTray(5.3, -4.4, 1.6, 0.24);
+    addCableTray(-5.2, 5.2, 1.4, 0.24);
+    addCableTray(3.0, 4.8, 1.6, 0.24);
+
+    this.perimeterGroup.traverse(obj => {
+      if (obj instanceof THREE.Mesh) {
+        obj.castShadow = true;
+        obj.receiveShadow = true;
+      }
+    });
+  }
+
   private buildAbyssCorridor(): void {
     const wireMat = new THREE.LineBasicMaterial({ color: 0xff0000 });
     const brightMat = new THREE.MeshBasicMaterial({ color: 0x0000ff, wireframe: true });
@@ -560,13 +692,28 @@ export class Scene3DRenderer {
       }
     }
 
-    // Update all 6 scattered interactive voxel lab props
+    // Update all 16 scattered interactive voxel lab props + architectural perimeter
+    this.perimeterGroup.visible = !params.activeEntity && params.focus < 0.35;
     for (const def of LAB_PROPS) {
       const prop = this.props.get(def.id)!;
       prop.root.visible = !params.activeEntity && params.focus < 0.35;
       if (prop.root.visible) {
         const st = params.propStates.get(def.id)!;
-        prop.update(params.time, params.hover === def.id, st.activeFrac, st.clickCount);
+        prop.update({
+          time: params.time,
+          hovered: params.hover === def.id,
+          activeFrac: st.activeFrac,
+          clickCount: st.clickCount,
+          toggled: st.toggled,
+          stage: st.stage,
+          progress: st.progress,
+          dogX: params.dog.x,
+          dogZ: params.dog.z,
+          dogBattery: params.dog.battery,
+          dogCharging: params.dog.charging,
+          gridX: def.grid.gx,
+          gridZ: def.grid.gy,
+        });
       }
     }
 

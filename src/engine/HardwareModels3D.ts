@@ -368,6 +368,9 @@ export interface RoamingDogHandle {
     trotting: boolean;
     gaitPhase: number;
     resting: boolean;
+    charging: boolean;
+    battery: number;
+    turbo: boolean;
     greetBounce: number;
     diveProgress: number;
     hovered: boolean;
@@ -462,6 +465,26 @@ export function createRoamingQuadruped(baseMats: PaletteMaterials): RoamingDogHa
     legs.push({ hip, knee, side: lz > 0 ? 1 : -1, front: lx > 0 ? 1 : -1 });
   }
 
+  // 3-segment glowing battery indicator strip on Go2's rear back shell
+  const batSegs: THREE.Mesh[] = [];
+  for (let i = 0; i < 3; i++) {
+    const seg = new THREE.Mesh(new THREE.BoxGeometry(0.055, 0.025, 0.14), m.emissive);
+    seg.position.set(-0.18 + i * 0.08, 0.132, 0);
+    batSegs.push(seg);
+    torsoGroup.add(seg);
+  }
+
+  // Rising golden charge sparks around Go2 while docked at the charging station
+  const chargeGroup = new THREE.Group();
+  const sparks: THREE.Mesh[] = [];
+  for (let i = 0; i < 6; i++) {
+    const sp = new THREE.Mesh(new THREE.BoxGeometry(0.04, 0.04, 0.04), m.emissive);
+    sparks.push(sp);
+    chargeGroup.add(sp);
+  }
+  chargeGroup.visible = false;
+  bodyRoot.add(chargeGroup);
+
   // Trailing paw dust puffs while trotting
   const dustGroup = new THREE.Group();
   const dusts: THREE.Mesh[] = [];
@@ -475,11 +498,12 @@ export function createRoamingQuadruped(baseMats: PaletteMaterials): RoamingDogHa
 
   enableShadows(root, true, true);
   dustGroup.traverse(o => { if (o instanceof THREE.Mesh) o.castShadow = false; });
+  chargeGroup.traverse(o => { if (o instanceof THREE.Mesh) o.castShadow = false; });
 
   const setHover = createHoverHelper(root);
   return {
     root,
-    updateRoaming({ x, z, yaw, trotting, gaitPhase, resting, greetBounce, diveProgress, hovered, time }) {
+    updateRoaming({ x, z, yaw, trotting, gaitPhase, resting, charging, battery, turbo, greetBounce, diveProgress, hovered, time }) {
       setHover(hovered);
       const dive = clamp(diveProgress);
       const diveArcY = dive > 0 ? Math.sin(Math.min(1, dive * 2.2) * Math.PI) * 0.28 - dive * dive * 1.45 : 0;
@@ -490,26 +514,62 @@ export function createRoamingQuadruped(baseMats: PaletteMaterials): RoamingDogHa
 
       const t = time * 0.001;
       const gait = trotting ? Math.sin(gaitPhase) : 0;
-      const breath = Math.sin(t * 3.0) * 0.012;
-      const trotHop = trotting ? Math.abs(gait) * 0.045 : 0;
-      const crouch = resting && dive <= 0 ? 0.055 : 0;
+      const breath = Math.sin(t * (charging ? 2.2 : 3.0)) * 0.012;
+      const trotHop = trotting ? Math.abs(gait) * (turbo ? 0.068 : 0.045) : 0;
+      // Deep comfortable crouch when sitting in front of the charging dock!
+      const crouch = dive <= 0 ? (charging ? 0.175 : resting ? 0.055 : 0) : 0;
 
       torsoGroup.position.y = 0.45 + breath + trotHop + greetBounce * 0.16 - crouch;
-      torsoGroup.rotation.z = dive > 0 ? -dive * 0.92 : greetBounce > 0.05 ? 0.14 * greetBounce : resting ? -0.05 : 0;
+      torsoGroup.rotation.z =
+        dive > 0
+          ? -dive * 0.92
+          : greetBounce > 0.05
+            ? 0.14 * greetBounce
+            : charging
+              ? 0.06 // slight attentive upward tilt facing the charger pylon
+              : resting
+                ? -0.05
+                : 0;
 
       legs.forEach(leg => {
         const pairSign = leg.front * leg.side;
-        const swing = trotting ? gait * pairSign * 0.54 : 0;
-        const kneeBend = trotting ? Math.max(0, gait * pairSign) * 0.56 : resting ? 0.26 : 0;
-        leg.hip.rotation.z = 0.12 + swing - (resting ? 0.14 : 0) + dive * 0.35;
-        leg.knee.rotation.z = -0.26 - kneeBend;
+        if (charging && dive <= 0) {
+          // Neatly folded sitting/crouching quadruped charge stance!
+          leg.hip.rotation.z = leg.front > 0 ? -0.52 : -0.78;
+          leg.knee.rotation.z = leg.front > 0 ? 0.92 : 1.18;
+        } else {
+          const swing = trotting ? gait * pairSign * (turbo ? 0.64 : 0.54) : 0;
+          const kneeBend = trotting ? Math.max(0, gait * pairSign) * 0.56 : resting ? 0.26 : 0;
+          leg.hip.rotation.z = 0.12 + swing - (resting ? 0.14 : 0) + dive * 0.35;
+          leg.knee.rotation.z = -0.26 - kneeBend;
+        }
       });
+
+      // Back shell 3-bar battery telemetry strip
+      const lit = Math.max(1, Math.ceil((battery / 100) * 3));
+      const pulseOn = charging ? Math.sin(t * 7) > -0.2 : battery <= 24 ? Math.sin(t * 10) > 0 : true;
+      batSegs.forEach((seg, i) => {
+        if (charging && i === lit - 1) seg.visible = pulseOn;
+        else if (battery <= 24 && i === 0) seg.visible = pulseOn;
+        else seg.visible = i < lit;
+      });
+
+      chargeGroup.visible = charging && dive <= 0.05;
+      if (chargeGroup.visible) {
+        sparks.forEach((sp, i) => {
+          const p = (t * 1.4 + i / sparks.length) % 1;
+          const ang = i * ((Math.PI * 2) / sparks.length) + t * 1.6;
+          sp.position.set(Math.cos(ang) * 0.42, 0.08 + p * 0.58, Math.sin(ang) * 0.30);
+          const sc = Math.sin(p * Math.PI);
+          sp.scale.setScalar(Math.max(0.05, sc));
+        });
+      }
 
       dustGroup.visible = trotting && dive <= 0.05;
       if (trotting) {
         dusts.forEach((d, i) => {
-          const p = (t * 4.5 + i * 0.19) % 1;
-          d.position.set(-0.34 - p * 0.22, 0.03 + p * 0.14, (i % 2 === 0 ? 0.16 : -0.16));
+          const p = (t * (turbo ? 6.5 : 4.5) + i * 0.19) % 1;
+          d.position.set(-0.34 - p * (turbo ? 0.34 : 0.22), 0.03 + p * 0.16, (i % 2 === 0 ? 0.16 : -0.16));
         });
       }
     },

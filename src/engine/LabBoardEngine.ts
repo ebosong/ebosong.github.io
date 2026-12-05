@@ -94,6 +94,22 @@ function buildObstacleSet(includeHatch: boolean): Set<string> {
 const OBSTACLES_WITH_HATCH = buildObstacleSet(true);
 const OBSTACLES_NO_HATCH = buildObstacleSet(false);
 
+const CHARGER_POS = LAB_PROPS.find(p => p.id === 'charger')!.grid;
+const CHARGER_ENTRY: GridPoint = { gx: CHARGER_POS.gx, gy: CHARGER_POS.gy + 1 };
+const CHARGER_DOCK_X = CHARGER_POS.gx;
+const CHARGER_DOCK_Z = CHARGER_POS.gy + 0.54;
+const LOW_BATTERY_THRESHOLD = 22;
+
+interface PropRuntime {
+  start: number;
+  bubbleUntil: number;
+  clicks: number;
+  toggled: boolean;
+  stage: number;
+  progress: number;
+  statusText: { en: string; zh: string } | null;
+}
+
 export class LabBoardEngine {
   phase: EnginePhase = 'BOARD_IDLE';
   activeEntity: EntityId | null = null;
@@ -101,7 +117,7 @@ export class LabBoardEngine {
   private hud: CanvasRenderingContext2D;
   private labelLayer: HTMLElement | null;
   private entityLabelEls = new Map<EntityId, { wrap: HTMLDivElement; title: HTMLDivElement; hint: HTMLDivElement; bar: HTMLDivElement; fill: HTMLElement }>();
-  private dogBubbleEl: HTMLDivElement | null = null;
+  private dogHudEl: { wrap: HTMLDivElement; status: HTMLDivElement; bat: HTMLDivElement; fill: HTMLElement; text: HTMLSpanElement } | null = null;
   private propBubbleEls = new Map<LabPropId, HTMLDivElement>();
 
   private locale: Locale;
@@ -133,15 +149,17 @@ export class LabBoardEngine {
   private flagTaps = 0;
   private flagLastTapTime = 0;
   private nudge: { entity: EntityId; until: number } | null = null;
-  private propAnim = new Map<LabPropId, { start: number; bubbleUntil: number; clicks: number }>();
+  private propAnim = new Map<LabPropId, PropRuntime>();
 
-  // Autonomous roaming Unitree Go2 with obstacle-free A* pathfinding & hatch dive sequence
+  // Autonomous roaming Unitree Go2 with real battery drain, auto-docking wireless charge, caffeine boost & hatch dive
   private dog = {
     x: 1.1,
     z: 1.0,
     yaw: Math.PI * 0.72,
     path: [] as GridPoint[],
-    mode: 'patrol' as 'patrol' | 'rest' | 'enter_hatch' | 'diving',
+    mode: 'patrol' as 'patrol' | 'rest' | 'to_charger' | 'docking' | 'charging' | 'enter_hatch' | 'diving',
+    battery: 82,
+    turboUntil: 0,
     restUntil: 0,
     gaitPhase: 0,
     greetUntil: 0,
@@ -211,9 +229,21 @@ export class LabBoardEngine {
       this.labelLayer.appendChild(wrap);
       this.entityLabelEls.set(id, { wrap, title, hint, bar, fill });
     }
-    this.dogBubbleEl = document.createElement('div');
-    this.dogBubbleEl.className = 'world-bubble';
-    this.labelLayer.appendChild(this.dogBubbleEl);
+    const dogWrap = document.createElement('div');
+    dogWrap.className = 'dog-hud';
+    const dogStatus = document.createElement('div');
+    dogStatus.className = 'dog-status';
+    const dogBat = document.createElement('div');
+    dogBat.className = 'dog-bat';
+    const batBar = document.createElement('span');
+    batBar.className = 'dog-bat-bar';
+    const batFill = document.createElement('i');
+    batBar.appendChild(batFill);
+    const batText = document.createElement('span');
+    dogBat.append(batBar, batText);
+    dogWrap.append(dogStatus, dogBat);
+    this.labelLayer.appendChild(dogWrap);
+    this.dogHudEl = { wrap: dogWrap, status: dogStatus, bat: dogBat, fill: batFill, text: batText };
 
     for (const def of LAB_PROPS) {
       const el = document.createElement('div');
@@ -559,32 +589,24 @@ export class LabBoardEngine {
     if (hit === 'dog') {
       const now = performance.now();
       this.dog.greetUntil = now + 520;
-      this.dog.bubbleUntil = now + 1700;
-      this.dog.bubbleText = '';
-      this.dog.mode = 'patrol';
-      this.pickNextDogPath();
+      this.dog.bubbleUntil = now + 2100;
+      if (this.dog.mode === 'charging') {
+        this.dog.bubbleText = this.locale === 'en'
+          ? `GO2: CHARGING ${Math.round(this.dog.battery)}%...`
+          : `Go2：充电中 ${Math.round(this.dog.battery)}%...`;
+      } else {
+        this.dog.bubbleText = this.locale === 'en'
+          ? `GO2: WOOF! BAT ${Math.round(this.dog.battery)}%`
+          : `Go2：汪！当前电量 ${Math.round(this.dog.battery)}%`;
+        this.dog.mode = 'patrol';
+        this.pickNextDogPath();
+      }
       this.audio.playQuadrupedTrot();
       return;
     }
 
     if (isLabProp(hit)) {
-      const now = performance.now();
-      const prev = this.propAnim.get(hit);
-      this.propAnim.set(hit, { start: now, bubbleUntil: now + 1850, clicks: (prev?.clicks ?? 0) + 1 });
-      if (hit === 'charger') {
-        const def = LAB_PROPS.find(p => p.id === 'charger')!;
-        this.dog.mode = 'patrol';
-        this.dog.path = this.planDogPath({ gx: def.grid.gx, gy: def.grid.gy - 1 }, true);
-        this.dog.bubbleUntil = now + 1900;
-        this.dog.bubbleText = '';
-        this.audio.playWaypointReach();
-      } else if (hit === 'drone') {
-        this.audio.playSensorScan();
-      } else if (hit === 'coffee') {
-        this.audio.playVrBoot();
-      } else {
-        this.audio.playHover();
-      }
+      this.interactLabProp(hit);
       return;
     }
 
@@ -717,10 +739,229 @@ export class LabBoardEngine {
     this.dog.path = [{ gx: 1, gy: 1 }];
   }
 
+  private getPropRuntime(id: LabPropId): PropRuntime {
+    let rt = this.propAnim.get(id);
+    if (!rt) {
+      rt = { start: 0, bubbleUntil: 0, clicks: 0, toggled: false, stage: 0, progress: 0, statusText: null };
+      this.propAnim.set(id, rt);
+    }
+    return rt;
+  }
+
+  private sendDogToCharger(manual: boolean, now: number): void {
+    if (this.dog.mode === 'enter_hatch' || this.dog.mode === 'diving') return;
+    if (this.dog.mode === 'charging') {
+      if (manual) {
+        this.dog.battery = Math.min(100, this.dog.battery + 20);
+        this.dog.bubbleText = this.locale === 'en'
+          ? `FAST CHARGE! ${Math.round(this.dog.battery)}%`
+          : `闪充加速！${Math.round(this.dog.battery)}%`;
+        this.dog.bubbleUntil = now + 1800;
+        this.audio.playWaypointReach();
+      }
+      return;
+    }
+    this.dog.mode = 'to_charger';
+    this.dog.path = this.planDogPath(CHARGER_ENTRY, true);
+    this.dog.bubbleText = manual
+      ? (this.locale === 'en' ? 'GO2: HEADING TO DOCK!' : 'Go2：收到，过来充电！')
+      : (this.locale === 'en' ? 'LOW BAT! AUTO-DOCKING' : '电量低！自动回充中');
+    this.dog.bubbleUntil = now + 3200;
+    if (manual) this.audio.playWaypointReach();
+  }
+
+  private interactLabProp(hit: LabPropId): void {
+    const now = performance.now();
+    const rt = this.getPropRuntime(hit);
+    rt.start = now;
+    rt.clicks += 1;
+    rt.bubbleUntil = now + 2400;
+
+    switch (hit) {
+      case 'charger': {
+        if (this.dog.mode === 'charging') {
+          this.sendDogToCharger(true, now);
+          rt.statusText = {
+            en: `TURBO CHARGE · ${Math.round(this.dog.battery)}%`,
+            zh: `快充加速 · ${Math.round(this.dog.battery)}%`,
+          };
+        } else {
+          this.sendDogToCharger(true, now);
+          rt.statusText = { en: 'SUMMONING GO2 TO CHARGE...', zh: '已召唤 Go2 前来充电...' };
+        }
+        break;
+      }
+      case 'drone': {
+        rt.toggled = !rt.toggled;
+        rt.statusText = rt.toggled
+          ? { en: 'DRONE: AIRBORNE PATROL ON', zh: '无人机：自主巡航起飞！' }
+          : { en: 'DRONE: RETURNING TO H-PAD', zh: '无人机：自动降落停机坪' };
+        this.audio.playSensorScan();
+        break;
+      }
+      case 'coffee': {
+        this.dog.battery = Math.min(100, this.dog.battery + 15);
+        this.dog.turboUntil = now + 10000;
+        this.dog.greetUntil = now + 450;
+        this.dog.bubbleText = this.locale === 'en' ? 'GO2: CAFFEINE TURBO!! ⚡' : 'Go2：咖啡因加速模式!! ⚡';
+        this.dog.bubbleUntil = now + 2600;
+        rt.statusText = {
+          en: `ESPRESSO #${rt.clicks} · GO2 TURBO!`,
+          zh: `第 ${rt.clicks} 杯咖啡 · Go2 加速!`,
+        };
+        this.audio.playVrBoot();
+        break;
+      }
+      case 'cones': {
+        rt.stage = (rt.stage + 1) % 3;
+        const names = [
+          { en: 'FORMATION: TRIANGLE', zh: '阵型：三角避障' },
+          { en: 'FORMATION: CORRIDOR', zh: '阵型：窄道穿行' },
+          { en: 'FORMATION: SLALOM', zh: '阵型：蛇形绕桩' },
+        ];
+        rt.statusText = names[rt.stage];
+        this.audio.playHover();
+        break;
+      }
+      case 'shelf': {
+        rt.stage = (rt.stage + 1) % 4;
+        const poses = [
+          { en: 'HAND: OPEN WAVE', zh: '灵巧手：挥手打招呼' },
+          { en: 'HAND: PEACE SIGN ✌', zh: '灵巧手：剪刀手 ✌' },
+          { en: 'HAND: FIST BUMP ✊', zh: '灵巧手：握拳 ✊' },
+          { en: 'HAND: POINTING ☝', zh: '灵巧手：指路 ☝' },
+        ];
+        rt.statusText = poses[rt.stage];
+        this.audio.playHover();
+        break;
+      }
+      case 'whiteboard': {
+        rt.stage = (rt.stage + 1) % 4;
+        const formulas = [
+          { en: 'VLA: π(a | obs, lang)', zh: 'VLA 策略: π(a | o, l)' },
+          { en: 'NAV: f(n) = g(n) + h(n)', zh: 'A* 导航: f = g + h' },
+          { en: 'RL: SIM2REAL DR + PPO', zh: '强化学习: Sim2Real PPO' },
+          { en: '3D SCENE GRAPH SLAM', zh: '3D 场景图语义建图' },
+        ];
+        rt.statusText = formulas[rt.stage];
+        this.audio.playHover();
+        break;
+      }
+      case 'mocap': {
+        rt.toggled = !rt.toggled;
+        rt.statusText = rt.toggled
+          ? { en: 'VICON 240Hz: TRACKING GO2', zh: 'Vicon 动捕：实时追踪 Go2' }
+          : { en: 'VICON: STANDBY SWEEP', zh: 'Vicon 动捕：待机巡扫' };
+        this.audio.playSensorScan();
+        break;
+      }
+      case 'console': {
+        rt.stage = (rt.stage + 1) % 3;
+        rt.toggled = rt.stage > 0;
+        if (rt.stage === 1) {
+          this.dog.greetUntil = now + 680;
+          this.dog.bubbleText = this.locale === 'en' ? 'GO2: TELEOP HOP!' : 'Go2：执行遥操跳跃！';
+          this.dog.bubbleUntil = now + 2200;
+          rt.statusText = { en: 'CMD SENT: GO2 TRICK HOP', zh: '已下发：Go2 跳跃指令' };
+        } else if (rt.stage === 2) {
+          if (this.dog.mode !== 'charging' && this.dog.mode !== 'to_charger') {
+            this.dog.mode = 'patrol';
+            this.pickNextDogPath();
+          }
+          rt.statusText = { en: 'TELEOP: 60Hz RECORDING', zh: '遥操：60Hz 轨迹录制中' };
+        } else {
+          rt.statusText = { en: 'TELEOP: IDLE MONITOR', zh: '遥操台：待机监控' };
+        }
+        this.audio.playVrBoot();
+        break;
+      }
+      case 'cubebin': {
+        rt.stage = (rt.stage + 1) % 3;
+        const states = [
+          { en: 'BENCHMARK RESET (0/3)', zh: '方块评测已重置 (0/3)' },
+          { en: 'VLA STACKED: 2-TIER!', zh: 'VLA 堆叠：二层结构!' },
+          { en: 'VLA TOWER: 3-HIGH!!', zh: 'VLA 堆叠：三层高塔!!' },
+        ];
+        rt.statusText = states[rt.stage];
+        this.audio.playHover();
+        break;
+      }
+      case 'rover': {
+        rt.toggled = !rt.toggled;
+        rt.statusText = rt.toggled
+          ? { en: 'SLAM ROVER: AUTO-MAPPING', zh: 'SLAM 小车：自动巡航建图' }
+          : { en: 'SLAM ROVER: MAP SAVED!', zh: 'SLAM 小车：地图已保存!' };
+        this.audio.playQuadrupedTrot();
+        break;
+      }
+      case 'nas': {
+        rt.toggled = !rt.toggled;
+        rt.statusText = rt.toggled
+          ? { en: 'OXE 10TB: SYNCING RAID...', zh: 'OXE 10TB：高速同步中...' }
+          : { en: 'OXE 10TB: CHECKSUM OK', zh: 'OXE 10TB：校验完成' };
+        this.audio.playHover();
+        break;
+      }
+      case 'plant': {
+        rt.stage = (rt.stage + 1) % 4;
+        const growth = [
+          { en: 'CACTUS PRUNED', zh: '盆栽已修剪复位' },
+          { en: 'WATERED! SPROUTING...', zh: '浇水成功，含苞待放...' },
+          { en: 'GOLDEN BLOOM! ✨', zh: '金色小花盛开！✨' },
+          { en: 'MAX BLOOM + FIREFLIES!', zh: '繁花盛开 + 萤火光点!' },
+        ];
+        rt.statusText = growth[rt.stage];
+        this.audio.playWaypointReach();
+        break;
+      }
+      case 'printer': {
+        if (rt.progress >= 0.99) {
+          rt.progress = 0;
+          rt.toggled = true;
+          rt.statusText = { en: '3D PRINTER: NEW JOB 0%', zh: '3D 打印：开始新任务 0%' };
+        } else {
+          rt.toggled = !rt.toggled;
+          rt.statusText = rt.toggled
+            ? { en: `PRINTING PART ${Math.round(rt.progress * 100)}%`, zh: `正在打印零件 ${Math.round(rt.progress * 100)}%` }
+            : { en: `PRINT PAUSED (${Math.round(rt.progress * 100)}%)`, zh: `打印已暂停 (${Math.round(rt.progress * 100)}%)` };
+        }
+        this.audio.playHover();
+        break;
+      }
+      case 'calboard': {
+        rt.stage = (rt.stage + 1) % 3;
+        const modes = [
+          { en: 'TARGET: CHECKERBOARD', zh: '标定板：棋盘格模式' },
+          { en: 'TARGET: APRILTAG 36h11', zh: '标定板：AprilTag 码' },
+          { en: 'TARGET: INTRINSICS OK!', zh: '标定板：内参标定通过!' },
+        ];
+        rt.statusText = modes[rt.stage];
+        this.audio.playSensorScan();
+        break;
+      }
+      case 'stairs': {
+        rt.toggled = !rt.toggled;
+        rt.statusText = rt.toggled
+          ? { en: 'TERRAIN LASER SCAN ON', zh: '越障地形激光扫描已开' }
+          : { en: '3-STEP HEIGHT MAP OK', zh: '三级台阶高程图就绪' };
+        this.audio.playSensorScan();
+        break;
+      }
+      case 'turntable': {
+        rt.toggled = !rt.toggled;
+        rt.statusText = rt.toggled
+          ? { en: '360° LIDAR SWEEP ACTIVE', zh: '360° 激光标定扫描中' }
+          : { en: 'LIDAR EXTRINSICS LOCKED', zh: '激光雷达外参已锁定' };
+        this.audio.playSensorScan();
+        break;
+      }
+    }
+  }
+
   private updateRoamingDog(time: number, dtSec: number): void {
     if (this.reduced && this.phase !== 'DOG_ENTERING_HATCH') return;
 
-    // Diving straight down into the open hatch shaft!
+    // 1. Diving straight down into the open hatch shaft!
     if (this.dog.mode === 'diving') {
       this.dog.diveProgress = clamp((time - this.dog.diveStart) / DOG_DIVE_MS);
       if (this.dog.diveProgress >= 1) {
@@ -733,7 +974,63 @@ export class LabBoardEngine {
       return;
     }
 
+    // 2. Charging crouched in front of the wireless dock!
+    if (this.dog.mode === 'charging') {
+      // Smoothly hold position & orientation facing the charger pylon (-Z -> yaw = +PI/2)
+      this.dog.x = lerp(this.dog.x, CHARGER_DOCK_X, Math.min(1, dtSec * 8));
+      this.dog.z = lerp(this.dog.z, CHARGER_DOCK_Z, Math.min(1, dtSec * 8));
+      let diff = Math.PI / 2 - this.dog.yaw;
+      while (diff > Math.PI) diff -= Math.PI * 2;
+      while (diff < -Math.PI) diff += Math.PI * 2;
+      this.dog.yaw += diff * Math.min(1, dtSec * 8);
+
+      // Recharge battery steadily to 100%, then depart automatically!
+      this.dog.battery = Math.min(100, this.dog.battery + dtSec * 13.5);
+      if (this.dog.battery >= 100) {
+        this.dog.battery = 100;
+        this.dog.mode = 'patrol';
+        this.dog.greetUntil = time + 520;
+        this.dog.bubbleText = this.locale === 'en' ? '⚡ 100% FULL! PATROLLING' : '⚡ 充满电！继续巡逻';
+        this.dog.bubbleUntil = time + 2600;
+        this.pickNextDogPath();
+        this.audio.playWaypointReach();
+      }
+      return;
+    }
+
+    // 3. Final smooth dock-in glide from CHARGER_ENTRY onto the pad front!
+    if (this.dog.mode === 'docking') {
+      const dx = CHARGER_DOCK_X - this.dog.x;
+      const dz = CHARGER_DOCK_Z - this.dog.z;
+      const dist = Math.hypot(dx, dz);
+      if (dist < 0.08) {
+        this.dog.x = CHARGER_DOCK_X;
+        this.dog.z = CHARGER_DOCK_Z;
+        this.dog.mode = 'charging';
+        this.dog.bubbleText = this.locale === 'en' ? '⚡ DOCKED · CHARGING' : '⚡ 已就位 · 充电中';
+        this.dog.bubbleUntil = time + 2000;
+        this.audio.playWaypointReach();
+        return;
+      }
+      const desiredYaw = Math.atan2(-dz, dx);
+      let diff = desiredYaw - this.dog.yaw;
+      while (diff > Math.PI) diff -= Math.PI * 2;
+      while (diff < -Math.PI) diff += Math.PI * 2;
+      this.dog.yaw += diff * Math.min(1, dtSec * 10);
+      const step = Math.min(dist, 1.3 * dtSec);
+      this.dog.x += (dx / dist) * step;
+      this.dog.z += (dz / dist) * step;
+      this.dog.gaitPhase += dtSec * 13;
+      return;
+    }
+
+    // 4. Automatic low-battery return to charger!
+    if ((this.dog.mode === 'patrol' || this.dog.mode === 'rest') && this.dog.battery <= LOW_BATTERY_THRESHOLD) {
+      this.sendDogToCharger(false, time);
+    }
+
     if (this.dog.mode === 'rest') {
+      this.dog.battery = Math.max(5, this.dog.battery - dtSec * 0.15);
       if (time >= this.dog.restUntil) {
         this.dog.mode = 'patrol';
         this.pickNextDogPath();
@@ -748,8 +1045,12 @@ export class LabBoardEngine {
         this.audio.playHatchOpen();
         return;
       }
+      if (this.dog.mode === 'to_charger') {
+        this.dog.mode = 'docking';
+        return;
+      }
       this.dog.mode = 'rest';
-      this.dog.restUntil = time + 1600 + Math.random() * 1400;
+      this.dog.restUntil = time + 1500 + Math.random() * 1300;
       return;
     }
 
@@ -765,25 +1066,36 @@ export class LabBoardEngine {
           this.dog.mode = 'diving';
           this.dog.diveStart = time;
           this.audio.playHatchOpen();
+        } else if (this.dog.mode === 'to_charger') {
+          this.dog.mode = 'docking';
         } else {
           this.dog.mode = 'rest';
-          this.dog.restUntil = time + 1600 + Math.random() * 1400;
+          this.dog.restUntil = time + 1500 + Math.random() * 1300;
         }
       }
       return;
     }
 
     const sprinting = this.dog.mode === 'enter_hatch';
+    const goingCharge = this.dog.mode === 'to_charger';
+    const turbo = time < this.dog.turboUntil;
     const desiredYaw = Math.atan2(-dz, dx);
     let diff = desiredYaw - this.dog.yaw;
     while (diff > Math.PI) diff -= Math.PI * 2;
     while (diff < -Math.PI) diff += Math.PI * 2;
-    this.dog.yaw += diff * Math.min(1, dtSec * (sprinting ? 10 : 6));
+    this.dog.yaw += diff * Math.min(1, dtSec * (sprinting ? 10 : 6.5));
 
-    const speed = sprinting ? 3.2 : 0.92;
+    const speed = sprinting ? 3.2 : goingCharge ? 1.85 : turbo ? 1.55 : 0.96;
     const step = Math.min(dist, speed * dtSec);
     let nx = this.dog.x + (dx / dist) * step;
     let nz = this.dog.z + (dz / dist) * step;
+
+    // Drain battery continuously while trotting!
+    if (!sprinting && !goingCharge) {
+      this.dog.battery = Math.max(5, this.dog.battery - dtSec * (turbo ? 2.4 : 1.85));
+    } else if (goingCharge) {
+      this.dog.battery = Math.max(5, this.dog.battery - dtSec * 0.6);
+    }
 
     // Hard safety clearance: ensure Go2 NEVER steps onto any hardware pedestal or lab prop!
     for (const h of HARDWARE) {
@@ -792,6 +1104,7 @@ export class LabBoardEngine {
       if (d < 0.85 && d > 0.001) { nx = h.grid.gx + (ox / d) * 0.85; nz = h.grid.gy + (oz / d) * 0.85; }
     }
     for (const p of LAB_PROPS) {
+      if (p.id === 'charger' && goingCharge) continue;
       const ox = nx - p.grid.gx, oz = nz - p.grid.gy;
       const d = Math.hypot(ox, oz);
       if (d < 0.75 && d > 0.001) { nx = p.grid.gx + (ox / d) * 0.75; nz = p.grid.gy + (oz / d) * 0.75; }
@@ -799,7 +1112,7 @@ export class LabBoardEngine {
 
     this.dog.x = nx;
     this.dog.z = nz;
-    this.dog.gaitPhase += dtSec * (sprinting ? 22 : 12.5);
+    this.dog.gaitPhase += dtSec * (sprinting ? 22 : turbo ? 18 : goingCharge ? 16 : 12.5);
   }
 
   private update(time: number): void {
@@ -808,6 +1121,18 @@ export class LabBoardEngine {
     this.lastFrame = time;
 
     this.updateRoamingDog(time, dtSec);
+
+    // Advance continuous 3D printer progress while toggled ON
+    const printer = this.propAnim.get('printer');
+    if (printer?.toggled && printer.progress < 1) {
+      printer.progress = Math.min(1, printer.progress + dtSec * 0.11);
+      if (printer.progress >= 1) {
+        printer.toggled = false;
+        printer.bubbleUntil = time + 2600;
+        printer.statusText = { en: '3D PRINT COMPLETE 100%!', zh: '3D 打印完成 100%!' };
+        this.audio.playWaypointReach();
+      }
+    }
 
     if (this.gesture?.type === 'hold_scan' && this.phase === 'BOARD_IDLE') {
       this.gesture.progress = clamp((time - this.gesture.start) / HOLD_MS);
@@ -953,29 +1278,53 @@ export class LabBoardEngine {
       this.labelBoxes.push({ id, x: p.x - boxW / 2, y: p.y + offsetsY[id] - 28, w: boxW, h: 32 });
     }
 
-    // Dog bubble (crisp native-DPR DOM)
-    if (this.dogBubbleEl) {
-      const showDogBubble =
-        visible &&
-        this.dog.diveProgress < 0.85 &&
-        (time < this.dog.bubbleUntil || this.hover === 'dog' || this.phase === 'DOG_ENTERING_HATCH');
-      if (showDogBubble) {
-        const dp = this.project({ gx: this.dog.x, gy: this.dog.z });
-        const msg = this.dog.bubbleText
-          ? this.dog.bubbleText
-          : time < this.dog.bubbleUntil
-            ? (this.locale === 'en' ? 'GO2: PATROLLING!' : 'Go2 巡逻中!')
-            : (this.locale === 'en' ? 'UNITREE GO2' : '宇树 Go2');
-        if (this.dogBubbleEl.textContent !== msg) this.dogBubbleEl.textContent = msg;
-        this.dogBubbleEl.className = `world-bubble${this.phase === 'DOG_ENTERING_HATCH' ? ' active' : ''}`;
-        this.dogBubbleEl.style.display = 'block';
-        this.dogBubbleEl.style.transform = `translate3d(${Math.round(dp.x * scaleX)}px, ${Math.round((dp.y - 54) * scaleY)}px, 0) translate(-50%, -100%)`;
+    // Always-visible sleek Go2 pixel battery HUD + contextual status bubble (crisp native-DPR DOM)
+    if (this.dogHudEl) {
+      const dp = this.project({ gx: this.dog.x, gy: this.dog.z });
+      const dogVisible = visible && this.dog.diveProgress < 0.85 && dp.x > -45 && dp.x < w + 45 && dp.y > -35 && dp.y < h + 55;
+      if (dogVisible) {
+        const pct = Math.round(this.dog.battery);
+        const charging = this.dog.mode === 'charging';
+        const low = pct <= 25 && !charging;
+        this.dogHudEl.bat.className = `dog-bat${charging ? ' charging' : low ? ' low' : ''}`;
+        this.dogHudEl.fill.style.width = `${pct}%`;
+        const batLabel = charging ? `⚡${pct}%` : `${pct}%`;
+        if (this.dogHudEl.text.textContent !== batLabel) this.dogHudEl.text.textContent = batLabel;
+
+        const showStatus =
+          charging ||
+          this.dog.mode === 'to_charger' ||
+          this.dog.mode === 'docking' ||
+          time < this.dog.bubbleUntil ||
+          this.hover === 'dog' ||
+          this.phase === 'DOG_ENTERING_HATCH';
+
+        if (showStatus) {
+          let msg = this.dog.bubbleText;
+          if (charging) {
+            msg = this.locale === 'en' ? `⚡ CHARGING ${pct}%` : `⚡ 充电中 ${pct}%`;
+          } else if (this.dog.mode === 'to_charger' || this.dog.mode === 'docking') {
+            msg = this.dog.bubbleText || (this.locale === 'en' ? 'HEADING TO DOCK...' : '正在前往充电桩...');
+          } else if (time >= this.dog.bubbleUntil && this.phase !== 'DOG_ENTERING_HATCH') {
+            msg = this.locale === 'en' ? `UNITREE GO2 · ${pct}%` : `宇树 Go2 · ${pct}%`;
+          } else if (!msg) {
+            msg = this.locale === 'en' ? 'GO2: PATROLLING!' : 'Go2 巡逻中!';
+          }
+          if (this.dogHudEl.status.textContent !== msg) this.dogHudEl.status.textContent = msg;
+          const activeStatus = charging || this.phase === 'DOG_ENTERING_HATCH' || time < this.dog.bubbleUntil;
+          this.dogHudEl.status.className = `dog-status show${activeStatus ? ' active' : ''}`;
+        } else {
+          this.dogHudEl.status.className = 'dog-status';
+        }
+
+        this.dogHudEl.wrap.style.display = 'flex';
+        this.dogHudEl.wrap.style.transform = `translate3d(${Math.round(dp.x * scaleX)}px, ${Math.round((dp.y - 58) * scaleY)}px, 0) translate(-50%, -100%)`;
       } else {
-        this.dogBubbleEl.style.display = 'none';
+        this.dogHudEl.wrap.style.display = 'none';
       }
     }
 
-    // Lab Easter-egg prop bubbles (crisp native-DPR DOM)
+    // Lab Easter-egg prop bubbles (crisp native-DPR DOM with live stateful readouts!)
     for (const def of LAB_PROPS) {
       const el = this.propBubbleEls.get(def.id);
       if (!el) continue;
@@ -987,7 +1336,24 @@ export class LabBoardEngine {
         continue;
       }
       const pp = this.project(def.grid);
-      const msg = reacting ? def.reaction[this.locale] : def.label[this.locale];
+      let msg: string;
+      if (def.id === 'mocap' && anim?.toggled) {
+        msg = this.locale === 'en'
+          ? `VICON LOCK: GO2 (${this.dog.x.toFixed(1)}, ${this.dog.z.toFixed(1)})`
+          : `动捕追踪 Go2 (${this.dog.x.toFixed(1)}, ${this.dog.z.toFixed(1)})`;
+      } else if (def.id === 'printer' && anim?.toggled) {
+        msg = this.locale === 'en'
+          ? `3D PRINTING: ${Math.round(anim.progress * 100)}%`
+          : `3D 打印进度: ${Math.round(anim.progress * 100)}%`;
+      } else if (def.id === 'charger' && this.dog.mode === 'charging') {
+        msg = this.locale === 'en'
+          ? `DOCK CHARGING GO2 · ${Math.round(this.dog.battery)}%`
+          : `充电桩供电中 · ${Math.round(this.dog.battery)}%`;
+      } else if (reacting && anim?.statusText) {
+        msg = anim.statusText[this.locale];
+      } else {
+        msg = reacting ? def.reaction[this.locale] : def.label[this.locale];
+      }
       if (el.textContent !== msg) el.textContent = msg;
       el.className = `world-bubble${reacting ? ' active' : ''}`;
       el.style.display = 'block';
@@ -1036,9 +1402,17 @@ export class LabBoardEngine {
       x: this.dog.x,
       z: this.dog.z,
       yaw: this.dog.yaw,
-      trotting: (this.dog.mode === 'patrol' || this.dog.mode === 'enter_hatch') && !this.reduced,
+      trotting:
+        (this.dog.mode === 'patrol' ||
+          this.dog.mode === 'to_charger' ||
+          this.dog.mode === 'docking' ||
+          this.dog.mode === 'enter_hatch') &&
+        !this.reduced,
       gaitPhase: this.dog.gaitPhase,
       resting: this.dog.mode === 'rest',
+      charging: this.dog.mode === 'charging',
+      battery: this.dog.battery,
+      turbo: time < this.dog.turboUntil,
       greetBounce: Math.sin(greetRemaining * Math.PI),
       diveProgress: this.dog.diveProgress,
       hovered: this.hover === 'dog',
@@ -1050,7 +1424,13 @@ export class LabBoardEngine {
       const activeFrac = anim && !this.reduced && time - anim.start < PROP_ANIM_MS
         ? clamp((time - anim.start) / PROP_ANIM_MS)
         : 0;
-      propStates.set(def.id, { activeFrac, clickCount: anim?.clicks ?? 0 });
+      propStates.set(def.id, {
+        activeFrac,
+        clickCount: anim?.clicks ?? 0,
+        toggled: anim?.toggled ?? false,
+        stage: anim?.stage ?? 0,
+        progress: anim?.progress ?? 0,
+      });
     }
 
     this.scene3d.renderLab({
