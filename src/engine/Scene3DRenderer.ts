@@ -189,6 +189,8 @@ export interface RoamingDogState {
   battery: number;
   turbo: boolean;
   climbY: number;
+  climbPitch: number;
+  stairGait: boolean;
   spinning: boolean;
   greetBounce: number;
   diveProgress: number;
@@ -711,6 +713,7 @@ export class Scene3DRenderer {
           progress: st.progress,
           dogX: params.dog.x,
           dogZ: params.dog.z,
+          dogYaw: params.dog.yaw,
           dogBattery: params.dog.battery,
           dogCharging: params.dog.charging,
           gridX: def.grid.gx,

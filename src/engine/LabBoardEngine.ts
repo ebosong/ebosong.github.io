@@ -188,6 +188,9 @@ export class LabBoardEngine {
     spinUntil: 0,
     climbStart: 0,
     climbY: 0,
+    climbPitch: 0,
+    climbStepping: false,
+    stairGait: false,
     restUntil: 0,
     gaitPhase: 0,
     greetUntil: 0,
@@ -395,7 +398,7 @@ export class LabBoardEngine {
     if (!this.phase.startsWith('ABYSS') && this.phase !== 'DOG_ENTERING_HATCH') return;
     this.callbacks.hatchEntered(false);
     this.audio.playStandbyReturn();
-    this.dog.climbY = 0;
+    this.clearStairsClimb();
 
     if (this.reduced) {
       this.dog.x = HATCH_FRONT.gx;
@@ -648,7 +651,7 @@ export class LabBoardEngine {
           ? `iEbo: WOOF! BAT ${Math.round(this.dog.battery)}%`
           : `iEbo：汪！当前电量 ${Math.round(this.dog.battery)}%`;
         this.dog.mode = 'patrol';
-        this.dog.climbY = 0;
+        this.clearStairsClimb();
         this.pickNextDogPath();
       }
       this.audio.playQuadrupedTrot();
@@ -679,7 +682,7 @@ export class LabBoardEngine {
         this.hover = null;
         this.path = [];
         this.dog.mode = 'enter_hatch';
-        this.dog.climbY = 0;
+        this.clearStairsClimb();
         this.dog.diveProgress = 0;
         this.dog.path = this.planDogPath(HATCH_FRONT, true);
         this.dog.bubbleText = this.locale === 'en' ? 'iEbo: WAIT FOR ME!' : 'iEbo：等我先从前面跳进去！';
@@ -799,6 +802,31 @@ export class LabBoardEngine {
     return rt;
   }
 
+  private clearStairsClimb(): void {
+    this.dog.climbY = 0;
+    this.dog.climbPitch = 0;
+    this.dog.climbStepping = false;
+    this.dog.stairGait = false;
+    const st = this.propAnim.get('stairs');
+    if (st) st.toggled = false;
+  }
+
+  private sampleStairHeight(wx: number): number {
+    // Exact 3-step physical profile of createStairsProp at STAIRS_POS (scale 1.06)
+    const rel = wx - STAIRS_POS.gx;
+    const smooth = (t: number) => t * t * (3 - 2 * t);
+    const H1 = 0.191;
+    const H2 = 0.382;
+    const H3 = 0.572;
+    if (rel <= -0.72) return 0;
+    if (rel < -0.60) return H1 * smooth((rel - -0.72) / 0.12);
+    if (rel <= -0.30) return H1;
+    if (rel < -0.18) return lerp(H1, H2, smooth((rel - -0.30) / 0.12));
+    if (rel <= 0.08) return H2;
+    if (rel < 0.20) return lerp(H2, H3, smooth((rel - 0.08) / 0.12));
+    return H3;
+  }
+
   private sendDogToCharger(manual: boolean, now: number): void {
     if (this.dog.mode === 'enter_hatch' || this.dog.mode === 'diving' || this.dog.mode === 'exiting_hatch') return;
     if (this.dog.mode === 'charging') {
@@ -812,7 +840,7 @@ export class LabBoardEngine {
       }
       return;
     }
-    this.dog.climbY = 0;
+    this.clearStairsClimb();
     this.dog.mode = 'to_charger';
     this.dog.path = this.planDogPath(CHARGER_ENTRY, true);
     this.dog.bubbleText = manual
@@ -887,15 +915,21 @@ export class LabBoardEngine {
         break;
       }
       case 'stairs': {
-        rt.toggled = !rt.toggled;
-        if (rt.toggled && this.dog.mode !== 'enter_hatch' && this.dog.mode !== 'diving' && this.dog.mode !== 'exiting_hatch') {
+        if (this.dog.mode === 'climbing' || this.dog.mode === 'to_stairs') {
+          rt.statusText = { en: 'iEbo CLIMB IN PROGRESS!', zh: 'iEbo 正在攀爬测试中!' };
+        } else if (this.dog.mode !== 'enter_hatch' && this.dog.mode !== 'diving' && this.dog.mode !== 'exiting_hatch') {
+          rt.toggled = true;
           this.dog.climbY = 0;
+          this.dog.climbPitch = 0;
+          this.dog.climbStepping = false;
+          this.dog.stairGait = false;
           this.dog.mode = 'to_stairs';
           this.dog.path = this.planDogPath(STAIRS_ENTRY, true);
           this.dog.bubbleText = this.locale === 'en' ? 'iEbo: CHALLENGE ACCEPTED!' : 'iEbo：我去爬越障楼梯台！';
           this.dog.bubbleUntil = now + 3200;
           rt.statusText = { en: 'CALLING iEbo FOR STAIR CLIMB!', zh: '已召唤 iEbo 前来挑战登顶!' };
         } else {
+          rt.toggled = false;
           rt.statusText = { en: '3-STEP TERRAIN MAP READY', zh: '三级台阶高程图就绪' };
         }
         this.audio.playWaypointReach();
@@ -952,35 +986,63 @@ export class LabBoardEngine {
       return;
     }
 
-    // 1C. Climbing & striking hero pose atop the roomy 3-step locomotion test stairs!
+    // 1C. Realistic quadruped stair-climbing kinematics: per-foot step height, uphill/downhill pitch & smooth 180° top pivot!
     if (this.dog.mode === 'climbing') {
-      const p = clamp((time - this.dog.climbStart) / 3800);
-      const topX = STAIRS_POS.gx + 0.36;
-      const topY = 0.57;
-      if (p < 0.30) {
-        const up = p / 0.30;
-        this.dog.x = lerp(STAIRS_ENTRY.gx, topX, up);
-        this.dog.z = lerp(STAIRS_ENTRY.gy, STAIRS_POS.gy, up);
-        this.dog.climbY = lerp(0, topY, up);
-        this.dog.yaw = 0;
-        this.dog.gaitPhase += dtSec * 18;
-      } else if (p < 0.74) {
+      const p = clamp((time - this.dog.climbStart) / 5400);
+      const startX = STAIRS_POS.gx - 0.98;
+      const topX = STAIRS_POS.gx + 0.42;
+      const smooth = (t: number) => t * t * (3 - 2 * t);
+
+      if (p < 0.34) {
+        // Phase A: Deliberate 3-step ascent facing +X with high-stepping stair clearance
+        const up = p / 0.34;
+        this.dog.x = lerp(startX, topX, up);
+        this.dog.z = lerp(this.dog.z, STAIRS_POS.gy, Math.min(1, dtSec * 8));
+        let dy = 0 - this.dog.yaw;
+        while (dy > Math.PI) dy -= Math.PI * 2;
+        while (dy < -Math.PI) dy += Math.PI * 2;
+        this.dog.yaw += dy * Math.min(1, dtSec * 12);
+        this.dog.climbStepping = true;
+        this.dog.stairGait = true;
+        this.dog.gaitPhase += dtSec * 15;
+      } else if (p < 0.54) {
+        // Phase B: Level pause atop the wide landing platform
         this.dog.x = topX;
         this.dog.z = STAIRS_POS.gy;
-        this.dog.climbY = topY;
-        this.dog.yaw = Math.sin(time * 0.004) * 0.4 - Math.PI * 0.75;
+        this.dog.yaw = 0;
+        this.dog.climbStepping = false;
+        this.dog.stairGait = false;
         this.dog.bubbleText = this.locale === 'en' ? 'iEbo: KING OF STAIRS! ★' : 'iEbo：成功登顶越障台！★';
         this.dog.bubbleUntil = time + 600;
+      } else if (p < 0.68) {
+        // Phase C: Smooth in-place 180° pivot turn on the top platform (stepping feet, no snap!)
+        const turn = smooth((p - 0.54) / 0.14);
+        this.dog.x = topX;
+        this.dog.z = STAIRS_POS.gy;
+        this.dog.yaw = turn * Math.PI;
+        this.dog.climbStepping = true;
+        this.dog.stairGait = false;
+        this.dog.gaitPhase += dtSec * 14;
       } else {
-        const down = (p - 0.74) / 0.26;
-        this.dog.x = lerp(topX, STAIRS_ENTRY.gx, down);
-        this.dog.z = lerp(STAIRS_POS.gy, STAIRS_ENTRY.gy, down);
-        this.dog.climbY = lerp(topY, 0, down);
+        // Phase D: Controlled step-by-step downhill descent facing -X (nose pitches naturally downhill!)
+        const down = (p - 0.68) / 0.32;
+        this.dog.x = lerp(topX, startX, down);
+        this.dog.z = STAIRS_POS.gy;
         this.dog.yaw = Math.PI;
-        this.dog.gaitPhase += dtSec * 16;
+        this.dog.climbStepping = true;
+        this.dog.stairGait = true;
+        this.dog.gaitPhase += dtSec * 13.5;
       }
+
+      // Sample exact stair height under front & rear feet -> real body elevation & uphill/downhill pitch!
+      const cosY = Math.cos(this.dog.yaw);
+      const hFront = this.sampleStairHeight(this.dog.x + cosY * 0.26);
+      const hRear = this.sampleStairHeight(this.dog.x - cosY * 0.26);
+      this.dog.climbY = (hFront + hRear) * 0.5;
+      this.dog.climbPitch = Math.atan2(hFront - hRear, 0.52);
+
       if (p >= 1) {
-        this.dog.climbY = 0;
+        this.clearStairsClimb();
         this.dog.mode = 'patrol';
         this.pickNextDogPath();
       }
@@ -1457,6 +1519,7 @@ export class LabBoardEngine {
           this.dog.mode === 'to_charger' ||
           this.dog.mode === 'docking' ||
           this.dog.mode === 'to_stairs' ||
+          (this.dog.mode === 'climbing' && this.dog.climbStepping) ||
           this.dog.mode === 'enter_hatch') &&
         !this.reduced,
       gaitPhase: this.dog.gaitPhase,
@@ -1465,6 +1528,8 @@ export class LabBoardEngine {
       battery: this.dog.battery,
       turbo: time < this.dog.turboUntil,
       climbY: this.dog.climbY,
+      climbPitch: this.dog.climbPitch,
+      stairGait: this.dog.stairGait,
       spinning: time < this.dog.spinUntil && this.dog.mode !== 'charging',
       greetBounce: Math.sin(greetRemaining * Math.PI),
       diveProgress: this.dog.diveProgress,

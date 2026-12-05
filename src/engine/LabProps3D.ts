@@ -12,6 +12,7 @@ export interface PropUpdateContext {
   progress: number;
   dogX: number;
   dogZ: number;
+  dogYaw: number;
   dogBattery: number;
   dogCharging: boolean;
   gridX: number;
@@ -105,22 +106,46 @@ function createDroneProp(base: PaletteMaterials): AnimatedLabProp {
     drone.add(blade);
   }
 
-  const scanCone = new THREE.Mesh(new THREE.ConeGeometry(0.38, 0.92, 4, 1, true), m.holo);
-  scanCone.position.y = -0.50;
+  // Gimbal camera footprint cone (only while actively tracking iEbo)
+  const scanCone = new THREE.Mesh(new THREE.ConeGeometry(0.34, 0.86, 4, 1, true), m.holo);
+  scanCone.position.y = -0.46;
   scanCone.visible = false;
   drone.add(scanCone);
 
+  // Ground-effect rotor downwash ring under the drone during low-altitude takeoff / landing
+  const downwash = new THREE.Mesh(new THREE.RingGeometry(0.28, 0.32, 20), m.emissive);
+  downwash.rotation.x = -Math.PI / 2;
+  downwash.position.y = 0.058;
+  downwash.visible = false;
+  root.add(downwash);
+
   enableShadows(root);
   scanCone.castShadow = false;
+  downwash.castShadow = false;
   const setHover = createHoverSetter(root);
 
-  let curX = 0;
-  let curY = 0.14;
-  let curZ = 0;
-  let orbitPhase = 0;
-  let rotorSpeed = 2.5;
+  // Realistic 9-mode quadrotor flight controller + 2nd-order PD dynamics with thrust-vector banking
+  type FlightMode = 'landed' | 'spoolup' | 'liftoff' | 'tracking' | 'rth_climb' | 'rth_cruise' | 'rth_hover' | 'descend' | 'spooldown';
+  const PAD_Y = 0.14;
+  const CRUISE_Y = 1.22;
+  const G_TILT = 0.14; // rad of body tilt per unit horizontal accel (thrust leans into acceleration, flares to brake)
+  let mode: FlightMode = 'landed';
+  let modeT = 0;
+  const pos = new THREE.Vector3(0, PAD_Y, 0);
+  const vel = new THREE.Vector3();
+  const acc = new THREE.Vector3();
+  const follow = new THREE.Vector3();
+  const target = new THREE.Vector3();
+  let yaw = 0;
+  let pitch = 0;
+  let roll = 0;
+  let rotor = 0;
   let rotorAngle = 0;
   let lastTime = 0;
+  drone.rotation.order = 'YXZ';
+
+  const setMode = (next: FlightMode) => { mode = next; modeT = 0; };
+  const wrap = (a: number) => { while (a > Math.PI) a -= Math.PI * 2; while (a < -Math.PI) a += Math.PI * 2; return a; };
 
   return {
     id: 'drone',
@@ -130,85 +155,177 @@ function createDroneProp(base: PaletteMaterials): AnimatedLabProp {
       const t = ctx.time * 0.001;
       const dt = lastTime ? Math.min(0.05, Math.max(0.004, (ctx.time - lastTime) * 0.001)) : 1 / 60;
       lastTime = ctx.time;
-      const airborne = ctx.toggled;
-      if (airborne) orbitPhase += dt * 2.1;
+      modeT += dt;
 
-      const relDogX = (ctx.dogX - ctx.gridX) / 1.06;
-      const relDogZ = (ctx.dogZ - ctx.gridZ) / 1.06;
-      const horizHomeDist = Math.hypot(curX, curZ);
+      // Operator command transitions
+      if (ctx.toggled) {
+        if (mode === 'landed' || mode === 'spooldown') setMode('spoolup');
+        else if (mode === 'rth_climb' || mode === 'rth_cruise' || mode === 'rth_hover' || mode === 'descend') {
+          follow.copy(pos);
+          setMode('tracking');
+        }
+      } else if (mode === 'spoolup') {
+        setMode('spooldown');
+      } else if (mode === 'liftoff' || mode === 'tracking') {
+        setMode('rth_climb');
+      }
 
-      let targetX: number;
-      let targetY: number;
-      let targetZ: number;
+      // Smooth low-pass-filtered Follow-Me chase point trailing behind & slightly offset from iEbo
+      const dogX = (ctx.dogX - ctx.gridX) / 1.06;
+      const dogZ = (ctx.dogZ - ctx.gridZ) / 1.06;
+      const fwdX = Math.cos(ctx.dogYaw);
+      const fwdZ = -Math.sin(ctx.dogYaw);
+      const desiredX = dogX - fwdX * 0.92 + fwdZ * 0.28;
+      const desiredZ = dogZ - fwdZ * 0.92 - fwdX * 0.28;
+      const kFilt = 1 - Math.exp(-dt / 0.85);
+      follow.x += (desiredX - follow.x) * kFilt;
+      follow.z += (desiredZ - follow.z) * kFilt;
+      follow.y = CRUISE_Y;
+
+      let airborne = true;
+      let vmaxH = 1.45;
+      let vmaxUp = 0.78;
+      let vmaxDown = 0.52;
+      let rotorTarget = 30;
+
+      switch (mode) {
+        case 'landed':
+          airborne = false;
+          rotorTarget = 0;
+          break;
+        case 'spoolup':
+          // Arm & spool up motors firmly on the H-pad before lifting off!
+          airborne = false;
+          rotorTarget = 25;
+          if (modeT > 0.7) setMode('liftoff');
+          break;
+        case 'liftoff':
+          // Pure vertical liftoff holding x=0, z=0 over the pad!
+          target.set(0, 0.96, 0);
+          vmaxH = 0.08;
+          if (pos.y > 0.88) {
+            follow.copy(pos);
+            setMode('tracking');
+          }
+          break;
+        case 'tracking':
+          target.copy(follow);
+          break;
+        case 'rth_climb':
+          // First brake horizontal velocity & reach safe RTH cruise altitude before turning home!
+          target.set(pos.x, CRUISE_Y, pos.z);
+          if (Math.hypot(vel.x, vel.z) < 0.14 && pos.y > CRUISE_Y - 0.07) setMode('rth_cruise');
+          break;
+        case 'rth_cruise':
+          // Constant-altitude straight cruise home directly over the H-pad
+          target.set(0, CRUISE_Y, 0);
+          if (Math.hypot(pos.x, pos.z) < 0.05 && Math.hypot(vel.x, vel.z) < 0.08) setMode('rth_hover');
+          break;
+        case 'rth_hover':
+          // Stabilize cleanly over the H-pad center & align heading before descending
+          target.set(0, CRUISE_Y, 0);
+          if (modeT > 0.65 && Math.abs(wrap(yaw)) < 0.06) setMode('descend');
+          break;
+        case 'descend': {
+          // Pure vertical descent tapering smoothly into ground-effect soft touchdown
+          target.set(0, PAD_Y, 0);
+          const agl = pos.y - PAD_Y;
+          vmaxDown = clamp(0.11 + agl * 0.45, 0.10, 0.48);
+          vmaxH = 0.10;
+          if (agl < 0.005) {
+            pos.set(0, PAD_Y, 0);
+            vel.set(0, 0, 0);
+            setMode('spooldown');
+          }
+          break;
+        }
+        case 'spooldown':
+          // Motors smoothly coast down to full stop on the H-pad!
+          airborne = false;
+          rotorTarget = 0;
+          if (modeT > 1.15) setMode('landed');
+          break;
+      }
 
       if (airborne) {
-        // Phase 1 Takeoff: climb straight vertically clear of the H-pad before banking out to escort iEbo!
-        const clearedPad = curY > 0.78 || horizHomeDist > 0.25;
-        targetX = clearedPad ? relDogX + Math.cos(orbitPhase) * 0.72 : 0;
-        targetZ = clearedPad ? relDogZ + Math.sin(orbitPhase) * 0.72 : 0;
-        targetY = 1.18 + Math.sin(t * 4.2) * 0.06;
-      } else if (horizHomeDist > 0.07) {
-        // Phase 1 RTH Landing: stay high at safe cruise altitude while flying straight back over the H-pad!
-        targetX = 0;
-        targetZ = 0;
-        targetY = Math.max(curY, 0.96);
+        // 2nd-order PD position controller -> saturated acceleration (natural accel + flare braking!)
+        const kp = 2.2;
+        const kd = 2.65;
+        acc.set(
+          kp * (target.x - pos.x) - kd * vel.x,
+          kp * (target.y - pos.y) - kd * vel.y,
+          kp * (target.z - pos.z) - kd * vel.z,
+        );
+        const ah = Math.hypot(acc.x, acc.z);
+        const AMAX_H = 1.65;
+        if (ah > AMAX_H) { acc.x *= AMAX_H / ah; acc.z *= AMAX_H / ah; }
+        acc.y = clamp(acc.y, -1.1, 1.3);
+
+        vel.addScaledVector(acc, dt);
+        const vh = Math.hypot(vel.x, vel.z);
+        if (vh > vmaxH) { vel.x *= vmaxH / vh; vel.z *= vmaxH / vh; }
+        vel.y = clamp(vel.y, -vmaxDown, vmaxUp);
+        pos.addScaledVector(vel, dt);
+        if (pos.y < PAD_Y) { pos.y = PAD_Y; vel.y = Math.max(0, vel.y); }
+        rotorTarget = 30 + acc.y * 5;
       } else {
-        // Phase 2 RTH Landing: centered directly above the H-pad -> smooth vertical precision descent & soft flare!
-        targetX = 0;
-        targetZ = 0;
-        targetY = ctx.hovered && curY <= 0.25 ? 0.22 + Math.sin(t * 4) * 0.02 : 0.14;
+        acc.set(0, 0, 0);
+        vel.set(0, 0, 0);
+        pos.set(0, PAD_Y, 0);
       }
 
-      const prevX = curX;
-      const prevZ = curZ;
-      const xyRate = Math.min(1, dt * (airborne ? 3.4 : 4.8));
-      // Smooth soft-flare vertical descent when approaching touchdown!
-      const isDescending = !airborne && horizHomeDist <= 0.07 && curY > 0.145;
-      const yRate = Math.min(1, dt * (isDescending ? 2.6 : 4.6));
-      curX = lerp(curX, targetX, xyRate);
-      curZ = lerp(curZ, targetZ, xyRate);
-      curY = lerp(curY, targetY, yRate);
-      if (!airborne && horizHomeDist <= 0.03 && Math.abs(curY - 0.14) < 0.008 && !ctx.hovered) {
-        curX = 0;
-        curZ = 0;
-        curY = 0.14;
+      // Yaw control: track iEbo during escort, nose into flight vector during RTH cruise, align 0° on landing
+      let yawTarget = yaw;
+      let yawRate = 1.8;
+      if (mode === 'tracking') {
+        yawTarget = Math.atan2(-(dogZ - pos.z), dogX - pos.x);
+      } else if ((mode === 'rth_cruise' || mode === 'rth_climb') && Math.hypot(vel.x, vel.z) > 0.22) {
+        yawTarget = Math.atan2(-vel.z, vel.x);
+      } else if (mode === 'rth_hover' || mode === 'descend') {
+        yawTarget = 0;
+        yawRate = 1.3;
       }
+      const dyaw = wrap(yawTarget - yaw);
+      yaw = wrap(yaw + clamp(dyaw, -yawRate * dt, yawRate * dt));
 
-      const vx = (curX - prevX) / dt;
-      const vz = (curZ - prevZ) / dt;
-      const speedXY = Math.hypot(vx, vz);
-      drone.position.set(curX, curY, curZ);
+      // Body-frame thrust-vector pitch & roll: nose tilts forward on accel, flares up on brake, banks into turns!
+      const cy = Math.cos(yaw);
+      const sy = Math.sin(yaw);
+      const aFwd = acc.x * cy - acc.z * sy;
+      const aRight = acc.x * sy + acc.z * cy;
+      const pitchT = airborne ? clamp(-aFwd * G_TILT, -0.30, 0.30) : 0;
+      const rollT = airborne ? clamp(aRight * G_TILT, -0.30, 0.30) : 0;
+      const kAtt = Math.min(1, dt * 9);
+      pitch += (pitchT - pitch) * kAtt;
+      roll += (rollT - roll) * kAtt;
 
-      if (speedXY > 0.12) {
-        const desiredYaw = Math.atan2(-vz, vx);
-        let diff = desiredYaw - drone.rotation.y;
-        while (diff > Math.PI) diff -= Math.PI * 2;
-        while (diff < -Math.PI) diff += Math.PI * 2;
-        drone.rotation.y += diff * Math.min(1, dt * 8);
-        drone.rotation.z = lerp(drone.rotation.z, clamp(-speedXY * 0.11, -0.22, 0.22), Math.min(1, dt * 8));
-      } else {
-        // Level body & align neatly with H-pad during vertical descent / landed idle
-        let diff = 0 - drone.rotation.y;
-        while (diff > Math.PI) diff -= Math.PI * 2;
-        while (diff < -Math.PI) diff += Math.PI * 2;
-        drone.rotation.y += diff * Math.min(1, dt * 6);
-        drone.rotation.z = lerp(drone.rotation.z, 0, Math.min(1, dt * 8));
-      }
+      // Subtle micro hover turbulence only when well clear of the ground
+      const agl = pos.y - PAD_Y;
+      const jitter = airborne && agl > 0.22 ? 1 : 0;
+      drone.position.set(
+        pos.x + Math.sin(t * 2.3) * 0.008 * jitter,
+        pos.y + Math.sin(t * 3.1 + 1.2) * 0.012 * jitter,
+        pos.z + Math.cos(t * 2.7) * 0.008 * jitter,
+      );
+      drone.rotation.set(roll, yaw, pitch);
 
-      scanCone.visible = curY > 0.42;
-      if (scanCone.visible) {
-        scanCone.rotation.y = t * 1.8;
-        const hScale = clamp((curY - 0.14) / 1.04, 0.25, 1.0);
-        scanCone.scale.set(hScale, hScale, hScale);
-        scanCone.position.y = -0.48 * hScale;
-      }
+      scanCone.visible = mode === 'tracking' && agl > 0.55;
+      if (scanCone.visible) scanCone.rotation.y = t * 1.4;
 
-      // Smooth spool-up / spool-down rotor physics (zero jump!)
-      const inFlight = airborne || curY > 0.18 || horizHomeDist > 0.04;
-      const targetRotorSpeed = inFlight ? 36 : ctx.hovered ? 14 : 2.5;
-      rotorSpeed = lerp(rotorSpeed, targetRotorSpeed, Math.min(1, dt * 4.5));
-      rotorAngle += rotorSpeed * dt;
+      // Realistic rotor spool-up / spool-down inertia (completely stops when landed!)
+      rotor += (rotorTarget - rotor) * Math.min(1, dt * (rotorTarget > rotor ? 2.8 : 1.8));
+      if (rotor < 0.05) rotor = 0;
+      rotorAngle += rotor * dt;
       rotors.forEach((r, i) => { r.rotation.y = rotorAngle * (i % 2 === 0 ? 1 : -1); });
+
+      // Ground-effect downwash ring while low with spinning rotors
+      downwash.visible = rotor > 10 && agl < 0.62;
+      if (downwash.visible) {
+        const strength = 1 - agl / 0.62;
+        const p = (t * 2.6) % 1;
+        downwash.position.set(pos.x, 0.058, pos.z);
+        downwash.scale.setScalar(0.8 + p * (0.7 + strength * 0.8));
+      }
     },
   };
 }
@@ -678,12 +795,12 @@ function createStairsProp(base: PaletteMaterials): AnimatedLabProp {
     update(ctx) {
       setHover(ctx.hovered);
       const t = ctx.time * 0.001;
-      const scanning = ctx.toggled || ctx.activeFrac > 0;
-      laserBar.visible = scanning;
-      goalCrown.visible = scanning || ctx.hovered;
-      if (goalCrown.visible) goalCrown.scale.setScalar(1 + Math.sin(t * 6) * 0.16);
-      if (scanning) {
-        const sweep = (t * 1.45) % 1;
+      // Laser scan sweeps ONLY during the brief click pulse; goal crown shows ONLY while iEbo is actively climbing or hovered!
+      laserBar.visible = ctx.activeFrac > 0;
+      goalCrown.visible = ctx.toggled || ctx.hovered;
+      if (goalCrown.visible) goalCrown.scale.setScalar(1 + Math.sin(t * 5) * 0.14);
+      if (laserBar.visible) {
+        const sweep = ctx.activeFrac;
         const x = lerp(-0.66, 0.66, sweep);
         const y = x < -0.26 ? 0.20 : x < 0.11 ? 0.38 : 0.56;
         laserBar.position.set(x, y, 0);

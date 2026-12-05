@@ -372,6 +372,8 @@ export interface RoamingDogHandle {
     battery: number;
     turbo: boolean;
     climbY: number;
+    climbPitch: number;
+    stairGait: boolean;
     spinning: boolean;
     greetBounce: number;
     diveProgress: number;
@@ -505,7 +507,7 @@ export function createRoamingQuadruped(baseMats: PaletteMaterials): RoamingDogHa
   const setHover = createHoverHelper(root);
   return {
     root,
-    updateRoaming({ x, z, yaw, trotting, gaitPhase, resting, charging, battery, turbo, climbY, spinning, greetBounce, diveProgress, hovered, time }) {
+    updateRoaming({ x, z, yaw, trotting, gaitPhase, resting, charging, battery, turbo, climbY, climbPitch, stairGait, spinning, greetBounce, diveProgress, hovered, time }) {
       setHover(hovered);
       const dive = clamp(diveProgress);
       // Clean parabolic jump-in / jump-out arc: peaks around dive=0.35 then drops smoothly into shaft
@@ -518,7 +520,7 @@ export function createRoamingQuadruped(baseMats: PaletteMaterials): RoamingDogHa
       const t = time * 0.001;
       const gait = trotting ? Math.sin(gaitPhase) : 0;
       const breath = Math.sin(t * (charging ? 2.2 : 3.0)) * 0.012;
-      const trotHop = trotting ? Math.abs(gait) * (turbo ? 0.068 : 0.045) : 0;
+      const trotHop = trotting ? Math.abs(gait) * (stairGait ? 0.052 : turbo ? 0.068 : 0.045) : 0;
       const spinHop = spinning ? Math.abs(Math.sin(t * 12)) * 0.14 : 0;
       // Deep comfortable crouch when sitting in front of the charging dock!
       const crouch = dive <= 0 && !spinning ? (charging ? 0.175 : resting ? 0.055 : 0) : 0;
@@ -527,15 +529,17 @@ export function createRoamingQuadruped(baseMats: PaletteMaterials): RoamingDogHa
       torsoGroup.rotation.z =
         dive > 0.25
           ? -(dive - 0.25) * 1.05
-          : spinning
-            ? 0.14
-            : greetBounce > 0.05
-              ? 0.14 * greetBounce
-              : charging
-                ? 0.06
-                : resting
-                  ? -0.05
-                  : 0;
+          : Math.abs(climbPitch) > 0.01
+            ? climbPitch
+            : spinning
+              ? 0.14
+              : greetBounce > 0.05
+                ? 0.14 * greetBounce
+                : charging
+                  ? 0.06
+                  : resting
+                    ? -0.05
+                    : 0;
 
       legs.forEach(leg => {
         const pairSign = leg.front * leg.side;
@@ -543,9 +547,13 @@ export function createRoamingQuadruped(baseMats: PaletteMaterials): RoamingDogHa
           leg.hip.rotation.z = leg.front > 0 ? -0.52 : -0.78;
           leg.knee.rotation.z = leg.front > 0 ? 0.92 : 1.18;
         } else {
-          const swing = trotting ? gait * pairSign * (turbo ? 0.64 : 0.54) : spinning ? Math.sin(t * 16) * pairSign * 0.45 : 0;
-          const kneeBend = trotting ? Math.max(0, gait * pairSign) * 0.56 : resting ? 0.26 : 0;
-          leg.hip.rotation.z = 0.12 + swing - (resting ? 0.14 : 0) + dive * 0.35;
+          // On stairs: higher foot clearance & counter-rotated hip posture so legs stay vertical under pitched torso!
+          const swingAmp = stairGait ? 0.62 : turbo ? 0.64 : 0.54;
+          const swing = trotting ? gait * pairSign * swingAmp : spinning ? Math.sin(t * 16) * pairSign * 0.45 : 0;
+          const kneeAmp = stairGait ? 0.88 : 0.56;
+          const kneeBend = trotting ? Math.max(0, gait * pairSign) * kneeAmp : resting ? 0.26 : 0;
+          const pitchComp = Math.abs(climbPitch) > 0.01 ? -climbPitch * 0.55 : 0;
+          leg.hip.rotation.z = 0.12 + swing + pitchComp - (resting ? 0.14 : 0) + dive * 0.35;
           leg.knee.rotation.z = -0.26 - kneeBend;
         }
       });
