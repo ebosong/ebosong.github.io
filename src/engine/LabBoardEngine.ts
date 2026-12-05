@@ -112,7 +112,7 @@ const PROP_BUBBLE_Y: Record<LabPropId, number> = {
   charger: -74,
   printer: -90,
   mocap: -94,
-  stairs: -64,
+  stairs: -80,
 };
 
 interface PropRuntime {
@@ -952,28 +952,30 @@ export class LabBoardEngine {
       return;
     }
 
-    // 1C. Climbing & striking hero pose atop the 3-step locomotion test stairs!
+    // 1C. Climbing & striking hero pose atop the roomy 3-step locomotion test stairs!
     if (this.dog.mode === 'climbing') {
-      const p = clamp((time - this.dog.climbStart) / 3600);
-      if (p < 0.28) {
-        const up = p / 0.28;
-        this.dog.x = lerp(STAIRS_ENTRY.gx, STAIRS_POS.gx + 0.24, up);
+      const p = clamp((time - this.dog.climbStart) / 3800);
+      const topX = STAIRS_POS.gx + 0.36;
+      const topY = 0.57;
+      if (p < 0.30) {
+        const up = p / 0.30;
+        this.dog.x = lerp(STAIRS_ENTRY.gx, topX, up);
         this.dog.z = lerp(STAIRS_ENTRY.gy, STAIRS_POS.gy, up);
-        this.dog.climbY = lerp(0, 0.42, up);
+        this.dog.climbY = lerp(0, topY, up);
         this.dog.yaw = 0;
         this.dog.gaitPhase += dtSec * 18;
-      } else if (p < 0.75) {
-        this.dog.x = STAIRS_POS.gx + 0.24;
+      } else if (p < 0.74) {
+        this.dog.x = topX;
         this.dog.z = STAIRS_POS.gy;
-        this.dog.climbY = 0.42;
+        this.dog.climbY = topY;
         this.dog.yaw = Math.sin(time * 0.004) * 0.4 - Math.PI * 0.75;
         this.dog.bubbleText = this.locale === 'en' ? 'iEbo: KING OF STAIRS! ★' : 'iEbo：成功登顶越障台！★';
         this.dog.bubbleUntil = time + 600;
       } else {
-        const down = (p - 0.75) / 0.25;
-        this.dog.x = lerp(STAIRS_POS.gx + 0.24, STAIRS_ENTRY.gx, down);
+        const down = (p - 0.74) / 0.26;
+        this.dog.x = lerp(topX, STAIRS_ENTRY.gx, down);
         this.dog.z = lerp(STAIRS_POS.gy, STAIRS_ENTRY.gy, down);
-        this.dog.climbY = lerp(0.42, 0, down);
+        this.dog.climbY = lerp(topY, 0, down);
         this.dog.yaw = Math.PI;
         this.dog.gaitPhase += dtSec * 16;
       }

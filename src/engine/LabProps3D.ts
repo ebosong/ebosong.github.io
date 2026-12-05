@@ -118,6 +118,9 @@ function createDroneProp(base: PaletteMaterials): AnimatedLabProp {
   let curY = 0.14;
   let curZ = 0;
   let orbitPhase = 0;
+  let rotorSpeed = 2.5;
+  let rotorAngle = 0;
+  let lastTime = 0;
 
   return {
     id: 'drone',
@@ -125,37 +128,87 @@ function createDroneProp(base: PaletteMaterials): AnimatedLabProp {
     update(ctx) {
       setHover(ctx.hovered);
       const t = ctx.time * 0.001;
+      const dt = lastTime ? Math.min(0.05, Math.max(0.004, (ctx.time - lastTime) * 0.001)) : 1 / 60;
+      lastTime = ctx.time;
       const airborne = ctx.toggled;
-      if (airborne) orbitPhase += 0.035;
+      if (airborne) orbitPhase += dt * 2.1;
 
       const relDogX = (ctx.dogX - ctx.gridX) / 1.06;
       const relDogZ = (ctx.dogZ - ctx.gridZ) / 1.06;
-      const targetX = airborne ? relDogX + Math.cos(orbitPhase) * 0.72 : 0;
-      const targetZ = airborne ? relDogZ + Math.sin(orbitPhase) * 0.72 : 0;
-      const targetY = airborne ? 1.18 + Math.sin(t * 4.5) * 0.07 : ctx.hovered ? 0.22 + Math.sin(t * 4) * 0.02 : 0.14;
+      const horizHomeDist = Math.hypot(curX, curZ);
+
+      let targetX: number;
+      let targetY: number;
+      let targetZ: number;
+
+      if (airborne) {
+        // Phase 1 Takeoff: climb straight vertically clear of the H-pad before banking out to escort iEbo!
+        const clearedPad = curY > 0.78 || horizHomeDist > 0.25;
+        targetX = clearedPad ? relDogX + Math.cos(orbitPhase) * 0.72 : 0;
+        targetZ = clearedPad ? relDogZ + Math.sin(orbitPhase) * 0.72 : 0;
+        targetY = 1.18 + Math.sin(t * 4.2) * 0.06;
+      } else if (horizHomeDist > 0.07) {
+        // Phase 1 RTH Landing: stay high at safe cruise altitude while flying straight back over the H-pad!
+        targetX = 0;
+        targetZ = 0;
+        targetY = Math.max(curY, 0.96);
+      } else {
+        // Phase 2 RTH Landing: centered directly above the H-pad -> smooth vertical precision descent & soft flare!
+        targetX = 0;
+        targetZ = 0;
+        targetY = ctx.hovered && curY <= 0.25 ? 0.22 + Math.sin(t * 4) * 0.02 : 0.14;
+      }
 
       const prevX = curX;
       const prevZ = curZ;
-      curX = lerp(curX, targetX, airborne ? 0.055 : 0.08);
-      curZ = lerp(curZ, targetZ, airborne ? 0.055 : 0.08);
-      curY = lerp(curY, targetY, 0.08);
-
-      const vx = curX - prevX;
-      const vz = curZ - prevZ;
-      drone.position.set(curX, curY, curZ);
-      if (airborne || Math.hypot(vx, vz) > 0.005) {
-        drone.rotation.y = Math.atan2(-vz, vx);
-        drone.rotation.z = clamp(-Math.hypot(vx, vz) * 2.2, -0.24, 0.24);
-      } else {
-        drone.rotation.y = lerp(drone.rotation.y, 0, 0.1);
-        drone.rotation.z = lerp(drone.rotation.z, 0, 0.1);
+      const xyRate = Math.min(1, dt * (airborne ? 3.4 : 4.8));
+      // Smooth soft-flare vertical descent when approaching touchdown!
+      const isDescending = !airborne && horizHomeDist <= 0.07 && curY > 0.145;
+      const yRate = Math.min(1, dt * (isDescending ? 2.6 : 4.6));
+      curX = lerp(curX, targetX, xyRate);
+      curZ = lerp(curZ, targetZ, xyRate);
+      curY = lerp(curY, targetY, yRate);
+      if (!airborne && horizHomeDist <= 0.03 && Math.abs(curY - 0.14) < 0.008 && !ctx.hovered) {
+        curX = 0;
+        curZ = 0;
+        curY = 0.14;
       }
 
-      scanCone.visible = curY > 0.45;
-      if (scanCone.visible) scanCone.rotation.y = t * 1.8;
+      const vx = (curX - prevX) / dt;
+      const vz = (curZ - prevZ) / dt;
+      const speedXY = Math.hypot(vx, vz);
+      drone.position.set(curX, curY, curZ);
 
-      const spinSpeed = curY > 0.24 ? 38 : ctx.hovered ? 16 : 3.5;
-      rotors.forEach((r, i) => { r.rotation.y = t * spinSpeed * (i % 2 === 0 ? 1 : -1); });
+      if (speedXY > 0.12) {
+        const desiredYaw = Math.atan2(-vz, vx);
+        let diff = desiredYaw - drone.rotation.y;
+        while (diff > Math.PI) diff -= Math.PI * 2;
+        while (diff < -Math.PI) diff += Math.PI * 2;
+        drone.rotation.y += diff * Math.min(1, dt * 8);
+        drone.rotation.z = lerp(drone.rotation.z, clamp(-speedXY * 0.11, -0.22, 0.22), Math.min(1, dt * 8));
+      } else {
+        // Level body & align neatly with H-pad during vertical descent / landed idle
+        let diff = 0 - drone.rotation.y;
+        while (diff > Math.PI) diff -= Math.PI * 2;
+        while (diff < -Math.PI) diff += Math.PI * 2;
+        drone.rotation.y += diff * Math.min(1, dt * 6);
+        drone.rotation.z = lerp(drone.rotation.z, 0, Math.min(1, dt * 8));
+      }
+
+      scanCone.visible = curY > 0.42;
+      if (scanCone.visible) {
+        scanCone.rotation.y = t * 1.8;
+        const hScale = clamp((curY - 0.14) / 1.04, 0.25, 1.0);
+        scanCone.scale.set(hScale, hScale, hScale);
+        scanCone.position.y = -0.48 * hScale;
+      }
+
+      // Smooth spool-up / spool-down rotor physics (zero jump!)
+      const inFlight = airborne || curY > 0.18 || horizHomeDist > 0.04;
+      const targetRotorSpeed = inFlight ? 36 : ctx.hovered ? 14 : 2.5;
+      rotorSpeed = lerp(rotorSpeed, targetRotorSpeed, Math.min(1, dt * 4.5));
+      rotorAngle += rotorSpeed * dt;
+      rotors.forEach((r, i) => { r.rotation.y = rotorAngle * (i % 2 === 0 ? 1 : -1); });
     },
   };
 }
@@ -573,27 +626,44 @@ function createMocapProp(base: PaletteMaterials): AnimatedLabProp {
   };
 }
 
-/** 6. Quadruped Locomotion Step-Test Stairs (Click -> terrain laser sweep + summons iEbo to climb to the top!) */
+/** 6. Quadruped Locomotion Step-Test Stairs (Substantial 3-step test rig + laser sweep + summons iEbo to climb!) */
 function createStairsProp(base: PaletteMaterials): AnimatedLabProp {
   const m = cloneMats(base);
   const root = new THREE.Group();
 
-  const s1 = new THREE.Mesh(new THREE.BoxGeometry(0.76, 0.14, 0.64), m.mid);
-  s1.position.y = 0.07;
-  const s2 = new THREE.Mesh(new THREE.BoxGeometry(0.50, 0.14, 0.64), m.primary);
-  s2.position.set(0.13, 0.21, 0);
-  const s3 = new THREE.Mesh(new THREE.BoxGeometry(0.24, 0.14, 0.64), m.light);
-  s3.position.set(0.26, 0.35, 0);
-  root.add(s1, s2, s3);
+  // Roomy 3-step robotics locomotion staircase proportioned cleanly for iEbo (width 1.36, depth 0.96, height 0.54)
+  const s1 = new THREE.Mesh(new THREE.BoxGeometry(1.36, 0.18, 0.96), m.mid);
+  s1.position.y = 0.09;
+  const s1Trim = new THREE.Mesh(new THREE.BoxGeometry(0.05, 0.03, 0.98), m.light);
+  s1Trim.position.set(-0.66, 0.175, 0);
 
-  const laserBar = new THREE.Mesh(new THREE.BoxGeometry(0.04, 0.03, 0.68), m.emissive);
-  laserBar.position.set(-0.32, 0.45, 0);
+  const s2 = new THREE.Mesh(new THREE.BoxGeometry(0.96, 0.18, 0.96), m.primary);
+  s2.position.set(0.20, 0.27, 0);
+  const s2Trim = new THREE.Mesh(new THREE.BoxGeometry(0.05, 0.03, 0.98), m.light);
+  s2Trim.position.set(-0.26, 0.355, 0);
+
+  const s3 = new THREE.Mesh(new THREE.BoxGeometry(0.58, 0.18, 0.96), m.light);
+  s3.position.set(0.39, 0.45, 0);
+  const s3Trim = new THREE.Mesh(new THREE.BoxGeometry(0.05, 0.03, 0.98), m.emissive);
+  s3Trim.position.set(0.11, 0.535, 0);
+
+  // Subtle industrial side curb rails along the upper landing edges
+  for (const rz of [-0.46, 0.46]) {
+    const rail = new THREE.Mesh(new THREE.BoxGeometry(0.58, 0.07, 0.05), m.dark);
+    rail.position.set(0.39, 0.575, rz);
+    root.add(rail);
+  }
+
+  root.add(s1, s1Trim, s2, s2Trim, s3, s3Trim);
+
+  const laserBar = new THREE.Mesh(new THREE.BoxGeometry(0.05, 0.035, 1.02), m.emissive);
+  laserBar.position.set(-0.60, 0.58, 0);
   laserBar.visible = false;
   root.add(laserBar);
 
-  const goalCrown = new THREE.Mesh(new THREE.RingGeometry(0.10, 0.15, 12), m.emissive);
+  const goalCrown = new THREE.Mesh(new THREE.RingGeometry(0.16, 0.22, 16), m.emissive);
   goalCrown.rotation.x = -Math.PI / 2;
-  goalCrown.position.set(0.26, 0.44, 0);
+  goalCrown.position.set(0.40, 0.555, 0);
   goalCrown.visible = false;
   root.add(goalCrown);
 
@@ -611,11 +681,11 @@ function createStairsProp(base: PaletteMaterials): AnimatedLabProp {
       const scanning = ctx.toggled || ctx.activeFrac > 0;
       laserBar.visible = scanning;
       goalCrown.visible = scanning || ctx.hovered;
-      if (goalCrown.visible) goalCrown.scale.setScalar(1 + Math.sin(t * 6) * 0.18);
+      if (goalCrown.visible) goalCrown.scale.setScalar(1 + Math.sin(t * 6) * 0.16);
       if (scanning) {
-        const sweep = (t * 1.5) % 1;
-        const x = lerp(-0.34, 0.34, sweep);
-        const y = x < -0.10 ? 0.16 : x < 0.14 ? 0.30 : 0.44;
+        const sweep = (t * 1.45) % 1;
+        const x = lerp(-0.66, 0.66, sweep);
+        const y = x < -0.26 ? 0.20 : x < 0.11 ? 0.38 : 0.56;
         laserBar.position.set(x, y, 0);
       }
     },
