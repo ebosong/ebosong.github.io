@@ -1,6 +1,7 @@
 // [REPLACE WITH YOUR INFO] All personal presentation and CV data live here.
 export const profile = {
-  name: { en: 'Alex Chen', zh: '陈明远' },
+  name: { en: 'Yibo Song', zh: '宋翌博' },
+  welcome: { en: 'Welcome to my page.', zh: '欢迎来到我的主页。' },
   role: { en: 'Embodied AI Student', zh: '具身智能研究生' },
   affiliation: { en: 'Example University · Embodied Intelligence Lab', zh: '示例大学 · 具身智能实验室' },
   description: {

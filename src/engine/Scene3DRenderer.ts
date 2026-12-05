@@ -1,24 +1,22 @@
 import * as THREE from 'three';
 import type { EntityId, GridPoint, HardwareId, Point } from '../types/schema';
 import type { Pose } from './entityActions';
-import { CENTERS, clamp, HARDWARE, HATCH, TILE_W } from './constants';
+import { CENTERS, clamp, HARDWARE, HATCH, LAB_PROPS, TILE_W, type LabPropId } from './constants';
 import {
   createDualArm,
   createGpuNode,
   createPaletteMaterials,
-  createQuadruped,
+  createRoamingQuadruped,
   createSensorRig,
   createSimHatch,
   createVrRig,
   createWaypointFlag,
   type AnimatedHardware,
   type AnimatedHatch,
+  type RoamingDogHandle,
 } from './HardwareModels3D';
+import { createAllLabProps, type AnimatedLabProp } from './LabProps3D';
 
-// Exact 2:1 isometric orthonormal basis matching isoMath.gridToScreen pixel-for-pixel:
-// R = (1/sqrt2, 0, -1/sqrt2)
-// U = (-1/(2*sqrt2), sqrt3/2, -1/(2*sqrt2))
-// F = (sqrt3/(2*sqrt2), 1/2, sqrt3/(2*sqrt2))
 const INV_SQRT2 = Math.SQRT1_2;
 const SQRT3_2 = Math.sqrt(3) / 2;
 const ISO_R = new THREE.Vector3(INV_SQRT2, 0, -INV_SQRT2);
@@ -33,6 +31,8 @@ const POST_VERTEX = /* glsl */ `
   }
 `;
 
+// Crisp Minecraft-style Black & Gold Voxel / Pixel-Block Shader
+// Rich architectural charcoal-slate & brushed-gold lab floor (never flat pure black!) + flat-faceted gold voxel hardware.
 const POST_FRAGMENT = /* glsl */ `
   precision highp float;
 
@@ -45,57 +45,38 @@ const POST_FRAGMENT = /* glsl */ `
   uniform float uMobile;
   varying vec2 vUv;
 
-  const vec3 OBSIDIAN   = vec3(0.0392, 0.0392, 0.0471); // #0a0a0c
-  const vec3 FLOOR_GOLD = vec3(0.6600, 0.5150, 0.2200); // calm antique floor gold
-  const vec3 MID_GOLD   = vec3(0.6600, 0.5150, 0.2250); // sculpted shadow gold
-  const vec3 GOLD       = vec3(0.9020, 0.7608, 0.4078); // #e6c268
-  const vec3 BRIGHT     = vec3(0.9804, 0.8824, 0.6118); // #fae19c
+  const vec3 OBSIDIAN     = vec3(0.0392, 0.0392, 0.0471); // #0a0a0c
+  const vec3 FLOOR_SHADOW = vec3(0.0550, 0.0530, 0.0640); // rich dark cast shadow under robots
+  const vec3 FLOOR_SEAM   = vec3(0.0720, 0.0700, 0.0840); // crisp mortar groove between slabs
+  const vec3 FLOOR_DARK   = vec3(0.1180, 0.1140, 0.1340); // #1e1d22 warm dark slate slab A
+  const vec3 FLOOR_LIGHT  = vec3(0.1550, 0.1490, 0.1720); // #27262c warm architectural slate slab B
+  const vec3 FLOOR_BEVEL  = vec3(0.2100, 0.1980, 0.2120); // crisp 1px top-left voxel stone bevel
+  const vec3 INLAY_GOLD   = vec3(0.6800, 0.5350, 0.2200); // #ad8838 inlaid floor gold calibration block
 
-  float bayer4(vec2 p) {
-    int x = int(mod(floor(p.x), 4.0));
-    int y = int(mod(floor(p.y), 4.0));
-    int idx = y * 4 + x;
-    if (idx == 0)  return 0.0 / 16.0;
-    if (idx == 1)  return 8.0 / 16.0;
-    if (idx == 2)  return 2.0 / 16.0;
-    if (idx == 3)  return 10.0 / 16.0;
-    if (idx == 4)  return 12.0 / 16.0;
-    if (idx == 5)  return 4.0 / 16.0;
-    if (idx == 6)  return 14.0 / 16.0;
-    if (idx == 7)  return 6.0 / 16.0;
-    if (idx == 8)  return 3.0 / 16.0;
-    if (idx == 9)  return 11.0 / 16.0;
-    if (idx == 10) return 1.0 / 16.0;
-    if (idx == 11) return 9.0 / 16.0;
-    if (idx == 12) return 15.0 / 16.0;
-    if (idx == 13) return 7.0 / 16.0;
-    if (idx == 14) return 13.0 / 16.0;
-    return 5.0 / 16.0;
-  }
+  const vec3 HW_DARK      = vec3(0.1550, 0.1260, 0.0720); // #272012 deep bronze shadow
+  const vec3 HW_SHADE     = vec3(0.4700, 0.3650, 0.1450); // #785d25 shaded antique gold
+  const vec3 HW_MID       = vec3(0.7350, 0.5800, 0.2380); // #bb943d mid metallic gold
+  const vec3 HW_GOLD      = vec3(0.9098, 0.7804, 0.4392); // #e8c770 primary champagne gold
+  const vec3 HW_BRIGHT    = vec3(0.9843, 0.9020, 0.6353); // #fbe6a2 sunlit top-face highlight
+  const vec3 EMISSIVE     = vec3(1.0000, 0.9450, 0.7450); // #fff1be glowing LEDs / optics
 
   void main() {
     vec2 px = 1.0 / uResolution;
     vec4 c = texture2D(tDiffuse, vUv);
     float d = texture2D(tDepth, vUv).r;
-    float b = bayer4(gl_FragCoord.xy);
 
-    // Abyss 3D wireframe mode
     if (uAbyss > 0.5) {
       float lum = max(c.r, c.b);
       vec2 delta = (vUv - vec2(0.5)) * vec2(1.15, 1.0);
-      float vig = clamp(1.0 - smoothstep(0.32, 0.85, length(delta)), 0.0, 1.0);
-      float val = lum * vig;
-      if (val > 0.72) {
-        gl_FragColor = vec4(BRIGHT, 1.0);
-      } else if (val > b * 0.75 + 0.04) {
-        gl_FragColor = vec4(GOLD, 1.0);
-      } else {
-        gl_FragColor = vec4(OBSIDIAN, 1.0);
-      }
+      float vig = clamp(1.0 - smoothstep(0.35, 0.92, length(delta)), 0.0, 1.0);
+      float v = lum * vig;
+      if (v > 0.55) gl_FragColor = vec4(HW_BRIGHT, 1.0);
+      else if (v > 0.18) gl_FragColor = vec4(HW_GOLD, 1.0);
+      else if (v > 0.05) gl_FragColor = vec4(HW_SHADE, 1.0);
+      else gl_FragColor = vec4(OBSIDIAN, 1.0);
       return;
     }
 
-    // Neighbor sampling for razor-sharp 1px sculptural outlines & hover rims
     vec4 cL = texture2D(tDiffuse, vUv + vec2(-px.x, 0.0));
     vec4 cR = texture2D(tDiffuse, vUv + vec2( px.x, 0.0));
     vec4 cU = texture2D(tDiffuse, vUv + vec2(0.0,  px.y));
@@ -127,25 +108,26 @@ const POST_FRAGMENT = /* glsl */ `
     float depthJump = max(max(abs(d - dL), abs(d - dR)), max(abs(d - dU), abs(d - dD)));
     bool internalCrease = isHW && depthJump > 0.0085;
 
-    // 1. Bright champagne 1px rim outside hovered hardware silhouette
+    // 1. Crisp 1px glowing champagne rim around hovered hardware / Easter-egg prop
     if (outsideNeighborHovered && !isEmissive) {
-      gl_FragColor = vec4(BRIGHT, 1.0);
+      gl_FragColor = vec4(EMISSIVE, 1.0);
       return;
     }
 
-    // 2. Pure bright emissive accents (LEDs, lenses, LiDAR ring, A* path)
+    // 2. Glowing pixel accents (LEDs, lenses, LiDAR scan ring, A* path)
     if (isEmissive) {
-      gl_FragColor = vec4(BRIGHT, 1.0);
+      gl_FragColor = vec4(EMISSIVE, 1.0);
       return;
     }
 
-    // 3. Translucent Bayer-dithered holo beams (LiDAR wedge, VR cone)
+    // 3. Clean flat inlaid gold arena lanes & holo overlays
     if (isHolo) {
-      gl_FragColor = vec4(b < 0.38 ? BRIGHT : OBSIDIAN, 1.0);
+      vec3 holoCol = mix(FLOOR_LIGHT, HW_GOLD, c.b > 0.34 ? 0.56 : 0.32);
+      gl_FragColor = vec4(mix(holoCol, OBSIDIAN, uFocus), 1.0);
       return;
     }
 
-    // 4. Sculptural 3D Hardware shaded into crisp 4-tone Black & Gold Bayer dithering
+    // 4. Flat-faceted Minecraft-style Black & Gold Voxel Hardware & Props
     if (isHW) {
       if (outerSilhouette && !isHovered) {
         gl_FragColor = vec4(OBSIDIAN, 1.0);
@@ -155,41 +137,62 @@ const POST_FRAGMENT = /* glsl */ `
         gl_FragColor = vec4(OBSIDIAN, 1.0);
         return;
       }
-      float lum = clamp(pow(c.r, 0.82) * 1.12, 0.0, 1.0);
-      if (isHovered) lum = clamp(lum + 0.14, 0.0, 1.0);
-
+      float lum = clamp(c.r * 1.08 + (isHovered ? 0.12 : 0.0), 0.0, 1.0);
       vec3 col;
-      if (lum < 0.36) {
-        float t = lum / 0.36;
-        col = t > b ? MID_GOLD : OBSIDIAN;
-      } else if (lum < 0.78) {
-        float t = (lum - 0.36) / 0.42;
-        col = t > b ? GOLD : MID_GOLD;
-      } else {
-        float t = (lum - 0.78) / 0.22;
-        col = t > b ? BRIGHT : GOLD;
-      }
+      if (lum < 0.18) col = HW_DARK;
+      else if (lum < 0.42) col = HW_SHADE;
+      else if (lum < 0.64) col = HW_MID;
+      else if (lum < 0.84) col = HW_GOLD;
+      else col = HW_BRIGHT;
       gl_FragColor = vec4(col, 1.0);
       return;
     }
 
-    // 5. Calm, atmospheric monumental checkerboard floor with pure velvet-obsidian dark tiles & radial Bayer vignette
-    if (c.g > 0.005) {
-      vec2 spotCenter = mix(vec2(0.5, 0.49), uPointer, 0.16);
+    // 5. Full-bleed Architectural Slate & Gold-Inlaid Open Robotics Lab Floor
+    if (c.g > 0.002) {
+      vec2 spotCenter = mix(vec2(0.5, 0.5), uPointer, 0.12);
       vec2 aspect = vec2(uResolution.x / max(uResolution.y, 1.0), 1.0);
       float dist = length((vUv - spotCenter) * aspect);
-      float maxR = uMobile > 0.5 ? 0.58 : 0.78;
-      float vignette = 1.0 - smoothstep(maxR * 0.38, maxR, dist);
-      float focusMask = 1.0 - uFocus;
-      float floorDensity = clamp(c.g * 0.72, 0.0, 0.48) * vignette * focusMask;
-      vec3 col = floorDensity > b ? FLOOR_GOLD : OBSIDIAN;
-      gl_FragColor = vec4(col, 1.0);
+      float lightFalloff = mix(1.06, 0.68, smoothstep(0.22, 1.08, dist));
+
+      vec3 floorCol;
+      if (c.g > 0.76) {
+        floorCol = mix(HW_SHADE, INLAY_GOLD, lightFalloff);
+      } else if (c.g > 0.56) {
+        floorCol = FLOOR_BEVEL * lightFalloff;
+      } else if (c.g > 0.43) {
+        floorCol = FLOOR_LIGHT * lightFalloff;
+      } else if (c.g > 0.27) {
+        floorCol = FLOOR_DARK * lightFalloff;
+      } else if (c.g > 0.15) {
+        floorCol = FLOOR_SEAM * lightFalloff;
+      } else {
+        floorCol = FLOOR_SHADOW;
+      }
+
+      gl_FragColor = vec4(mix(floorCol, OBSIDIAN, uFocus), 1.0);
       return;
     }
 
     gl_FragColor = vec4(OBSIDIAN, 1.0);
   }
 `;
+
+export interface RoamingDogState {
+  x: number;
+  z: number;
+  yaw: number;
+  trotting: boolean;
+  gaitPhase: number;
+  scanning: boolean;
+  greetBounce: number;
+  hovered: boolean;
+}
+
+export interface PropRenderState {
+  activeFrac: number;
+  clickCount: number;
+}
 
 export class Scene3DRenderer {
   private renderer: THREE.WebGLRenderer;
@@ -201,14 +204,14 @@ export class Scene3DRenderer {
   private postMat: THREE.ShaderMaterial;
 
   private floorGroup = new THREE.Group();
-  private bayLines: THREE.LineLoop;
   private pathLines: THREE.LineSegments;
   private pathGoal: THREE.Mesh;
 
-  private hardware = new Map<HardwareId, AnimatedHardware>();
+  private hardware = new Map<Exclude<HardwareId, 'dog'>, AnimatedHardware>();
+  private props: Map<LabPropId, AnimatedLabProp>;
+  private roamingDog: RoamingDogHandle;
   private hatch: AnimatedHatch;
 
-  // 3D Sim2Real Abyss corridor scene
   private abyssScene = new THREE.Scene();
   private abyssCamera: THREE.PerspectiveCamera;
   private abyssFrames: THREE.LineSegments[] = [];
@@ -247,17 +250,16 @@ export class Scene3DRenderer {
     this.camera = new THREE.OrthographicCamera(-1, 1, 1, -1, 0.1, 120);
     this.updateCameraFrustum();
 
-    // Three-point architectural lighting (generous fill so isolated robots stay rich & sculptural on black)
-    const ambient = new THREE.AmbientLight(0xffffff, 0.48);
+    const ambient = new THREE.AmbientLight(0xffffff, 0.38);
     this.scene.add(ambient);
 
-    const keyLight = new THREE.DirectionalLight(0xffffff, 1.50);
-    keyLight.position.set(10, 18, 6);
+    const keyLight = new THREE.DirectionalLight(0xffffff, 1.48);
+    keyLight.position.set(10, 20, 6);
     keyLight.castShadow = true;
     keyLight.shadow.mapSize.set(1024, 1024);
     keyLight.shadow.camera.near = 1;
-    keyLight.shadow.camera.far = 45;
-    const sc = 9;
+    keyLight.shadow.camera.far = 60;
+    const sc = 15;
     keyLight.shadow.camera.left = -sc;
     keyLight.shadow.camera.right = sc;
     keyLight.shadow.camera.top = sc;
@@ -265,24 +267,20 @@ export class Scene3DRenderer {
     keyLight.shadow.bias = -0.0015;
     this.scene.add(keyLight);
 
-    const rimLight = new THREE.DirectionalLight(0xffffff, 0.62);
-    rimLight.position.set(-10, 10, -8);
+    const rimLight = new THREE.DirectionalLight(0xffffff, 0.44);
+    rimLight.position.set(-12, 8, -9);
     this.scene.add(rimLight);
 
-    // Monumental 36x36 edge-to-edge checkerboard floor (green-channel coded, receives crisp cast shadows)
-    this.buildFloor();
+    // Rich Full-Bleed Architectural Slate & Gold-Inlaid Voxel Robotics Lab Floor
+    this.buildVoxelLabFloor();
     this.scene.add(this.floorGroup);
 
-    // Projects 2-tile bay perimeter outline on the floor
-    this.bayLines = this.buildProjectsBayOutline();
-    this.floorGroup.add(this.bayLines);
-
-    // Dynamic 3D A* hover navigation path + goal reticle on the floor
+    // Dynamic 3D A* hover navigation path + goal reticle
     this.pathLines = new THREE.LineSegments(
       new THREE.BufferGeometry(),
       new THREE.LineBasicMaterial({ color: 0x0000ff }),
     );
-    this.pathLines.position.y = 0.025;
+    this.pathLines.position.y = 0.028;
     this.pathLines.visible = false;
     this.floorGroup.add(this.pathLines);
 
@@ -291,16 +289,15 @@ export class Scene3DRenderer {
       new THREE.MeshBasicMaterial({ color: 0x0000ff, side: THREE.DoubleSide }),
     );
     this.pathGoal.rotation.x = -Math.PI / 2;
-    this.pathGoal.position.y = 0.028;
+    this.pathGoal.position.y = 0.03;
     this.pathGoal.visible = false;
     this.floorGroup.add(this.pathGoal);
 
-    // Build all 6 real Embodied AI research hardware 3D sculptures
+    // Build all 5 widely distributed core hardware stations
     const mats = createPaletteMaterials();
-    const builders: Record<HardwareId, () => AnimatedHardware> = {
+    const builders: Record<Exclude<HardwareId, 'dog'>, () => AnimatedHardware> = {
       sensor: () => createSensorRig(mats),
       gpu: () => createGpuNode(mats),
-      dog: () => createQuadruped(mats),
       arms: () => createDualArm(mats),
       vr: () => createVrRig(mats),
       flag: () => createWaypointFlag(mats),
@@ -308,16 +305,30 @@ export class Scene3DRenderer {
     for (const item of HARDWARE) {
       const rig = builders[item.id]();
       rig.root.position.set(item.grid.gx, 0, item.grid.gy);
+      rig.root.scale.setScalar(1.16);
       this.hardware.set(item.id, rig);
       this.scene.add(rig.root);
     }
 
-    // Hidden Sim2Real floor hatch
+    // Build all 6 scattered interactive voxel lab props / Easter eggs
+    this.props = createAllLabProps(mats);
+    for (const def of LAB_PROPS) {
+      const prop = this.props.get(def.id)!;
+      prop.root.position.set(def.grid.gx, 0, def.grid.gy);
+      prop.root.scale.setScalar(1.06);
+      this.scene.add(prop.root);
+    }
+
+    // Build autonomous roaming Unitree Go2 companion
+    this.roamingDog = createRoamingQuadruped(mats);
+    this.roamingDog.root.scale.setScalar(1.08);
+    this.scene.add(this.roamingDog.root);
+
+    // Hidden Sim2Real floor hatch (closer to center-left!)
     this.hatch = createSimHatch(mats);
     this.hatch.root.position.set(HATCH.gx, 0, HATCH.gy);
     this.scene.add(this.hatch.root);
 
-    // Fullscreen post-process quad
     this.postMat = new THREE.ShaderMaterial({
       vertexShader: POST_VERTEX,
       fragmentShader: POST_FRAGMENT,
@@ -336,62 +347,109 @@ export class Scene3DRenderer {
     const quad = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), this.postMat);
     this.postScene.add(quad);
 
-    // Build 3D wireframe Sim2Real Abyss tunnel
     this.abyssCamera = new THREE.PerspectiveCamera(62, this.width / this.height, 0.1, 60);
     this.buildAbyssCorridor();
   }
 
-  private buildFloor(): void {
-    // 2x2 crisp tile checkerboard DataTexture in Green channel (light tile = 136, dark tile = 0 pure obsidian!)
-    const texData = new Uint8Array([
-      0, 136, 0, 255,   0, 0, 0, 255,
-      0, 0, 0, 255,     0, 136, 0, 255,
-    ]);
-    const tex = new THREE.DataTexture(texData, 2, 2, THREE.RGBAFormat);
+  private buildVoxelLabFloor(): void {
+    // 64x64 procedural Minecraft-style warm slate & gold-inlaid laboratory slab texture (2x2 blocks)
+    const size = 64;
+    const half = 32;
+    const data = new Uint8Array(size * size * 4);
+
+    for (let y = 0; y < size; y++) {
+      for (let x = 0; x < size; x++) {
+        const i = (y * size + x) * 4;
+        const bx = Math.floor(x / half);
+        const by = Math.floor(y / half);
+        const lx = x % half;
+        const ly = y % half;
+
+        const isSeam = lx === 0 || ly === 0;
+        const isBevel = !isSeam && (lx === 1 || ly === 1);
+        const isGoldCross =
+          (x === 0 && (y <= 5 || y >= size - 5)) ||
+          (y === 0 && (x <= 5 || x >= size - 5));
+        const isGoldCornerTrim = (lx === 15 || lx === 16) && (ly === 15 || ly === 16) && bx === 0 && by === 0;
+
+        // Subtle voxel stone block variation
+        const hash = ((x * 73 + y * 139) ^ (x * 19)) & 31;
+        let g = (bx + by) % 2 === 0 ? 124 : 96;
+        if (hash === 0) g = 136;
+        if (isBevel) g = 164;
+        if (isSeam) g = 54;
+        if (isGoldCross || isGoldCornerTrim) g = 248;
+
+        data[i] = 0;
+        data[i + 1] = g;
+        data[i + 2] = 0;
+        data[i + 3] = 255;
+      }
+    }
+
+    const tex = new THREE.DataTexture(data, size, size, THREE.RGBAFormat);
     tex.magFilter = THREE.NearestFilter;
     tex.minFilter = THREE.NearestFilter;
     tex.wrapS = THREE.RepeatWrapping;
     tex.wrapT = THREE.RepeatWrapping;
-    tex.repeat.set(18, 18); // 36x36 tiles across 36x36 world plane
-    tex.offset.set(0.25, 0.25); // Center each tile exactly on integer (gx, gy)!
+    tex.repeat.set(28, 28); // 56x56 world blocks -> fills 100% viewport even at max pan!
+    tex.offset.set(0.25, 0.25);
     tex.needsUpdate = true;
 
     const plane = new THREE.Mesh(
-      new THREE.PlaneGeometry(36, 36),
+      new THREE.PlaneGeometry(56, 56),
       new THREE.MeshLambertMaterial({ map: tex }),
     );
     plane.rotation.x = -Math.PI / 2;
     plane.receiveShadow = true;
     this.floorGroup.add(plane);
 
-    // Subtle origin calibration cross at (0, 0)
-    const crossGeo = new THREE.BufferGeometry().setFromPoints([
-      new THREE.Vector3(-0.22, 0.02, 0), new THREE.Vector3(0.22, 0.02, 0),
-      new THREE.Vector3(0, 0.02, -0.22), new THREE.Vector3(0, 0.02, 0.22),
-    ]);
-    const cross = new THREE.LineSegments(crossGeo, new THREE.LineBasicMaterial({ color: 0x0000aa }));
-    this.floorGroup.add(cross);
-  }
+    // Inlaid brushed-gold laboratory testing-zone rings + subtle X/Z navigation runway dashes!
+    // (Hex 0x98 / 0xa8 convert in linear space to ~0.31 / ~0.39, triggering warm inlaid gold in the shader!)
+    const laneMat = new THREE.MeshBasicMaterial({ color: 0x000096, side: THREE.DoubleSide });
+    const ringMat = new THREE.MeshBasicMaterial({ color: 0x0000aa, side: THREE.DoubleSide });
+    const bayMat = new THREE.MeshBasicMaterial({ color: 0x000090, side: THREE.DoubleSide });
 
-  private buildProjectsBayOutline(): THREE.LineLoop {
-    // Clean 2-tile rectangular perimeter tightly framing Unitree Go2 (1,-2) & ALOHA Dual-Arm (2,-3)
-    const corners = [
-      new THREE.Vector3(0.46, 0.022, -1.46),
-      new THREE.Vector3(1.54, 0.022, -1.46),
-      new THREE.Vector3(2.54, 0.022, -2.46),
-      new THREE.Vector3(2.54, 0.022, -3.54),
-      new THREE.Vector3(1.46, 0.022, -3.54),
-      new THREE.Vector3(0.46, 0.022, -2.54),
-    ];
-    const geo = new THREE.BufferGeometry().setFromPoints(corners);
-    return new THREE.LineLoop(geo, new THREE.LineBasicMaterial({ color: 0x000050 }));
+    const innerRing = new THREE.Mesh(new THREE.RingGeometry(1.62, 1.69, 48), ringMat);
+    innerRing.rotation.x = -Math.PI / 2;
+    innerRing.position.y = 0.015;
+    this.floorGroup.add(innerRing);
+
+    const outerRing = new THREE.Mesh(new THREE.RingGeometry(4.65, 4.72, 64), laneMat);
+    outerRing.rotation.x = -Math.PI / 2;
+    outerRing.position.y = 0.014;
+    this.floorGroup.add(outerRing);
+
+    // Subtle gold dashed navigation runway markers radiating along X and Z lab axes
+    const dashGeoX = new THREE.PlaneGeometry(0.42, 0.08);
+    const dashGeoZ = new THREE.PlaneGeometry(0.08, 0.42);
+    for (let k = -7; k <= 7; k++) {
+      if (Math.abs(k) <= 1) continue;
+      const dx = new THREE.Mesh(dashGeoX, laneMat);
+      dx.rotation.x = -Math.PI / 2;
+      dx.position.set(k, 0.016, 0);
+      this.floorGroup.add(dx);
+
+      const dz = new THREE.Mesh(dashGeoZ, laneMat);
+      dz.rotation.x = -Math.PI / 2;
+      dz.position.set(0, 0.016, k);
+      this.floorGroup.add(dz);
+    }
+
+    // Clean inlaid gold floor bay squares under each of the 5 major hardware stations
+    for (const h of HARDWARE) {
+      const bay = new THREE.Mesh(new THREE.RingGeometry(0.56, 0.62, 4), bayMat);
+      bay.rotation.x = -Math.PI / 2;
+      bay.rotation.z = Math.PI / 4;
+      bay.position.set(h.grid.gx, 0.017, h.grid.gy);
+      this.floorGroup.add(bay);
+    }
   }
 
   private buildAbyssCorridor(): void {
     const wireMat = new THREE.LineBasicMaterial({ color: 0xff0000 });
     const brightMat = new THREE.MeshBasicMaterial({ color: 0x0000ff, wireframe: true });
 
-    // 18 recurring architectural corridor ribs receding into the abyss
     const ribGeo = new THREE.EdgesGeometry(new THREE.BoxGeometry(5.6, 3.8, 0.08));
     for (let i = 0; i < 18; i++) {
       const rib = new THREE.LineSegments(ribGeo, wireMat);
@@ -400,14 +458,12 @@ export class Scene3DRenderer {
       this.abyssScene.add(rib);
     }
 
-    // Floor navigation rails
     const railPts: THREE.Vector3[] = [];
     for (const x of [-2.8, -1.2, 0, 1.2, 2.8]) {
       railPts.push(new THREE.Vector3(x, -1.9, 2), new THREE.Vector3(x, -1.9, -44));
     }
     this.abyssScene.add(new THREE.LineSegments(new THREE.BufferGeometry().setFromPoints(railPts), wireMat));
 
-    // Floating wireframe octahedral VLA / Navigation waypoints
     const gateGeo = new THREE.OctahedronGeometry(0.42, 0);
     for (let i = 0; i < 6; i++) {
       const g = new THREE.Mesh(gateGeo, brightMat);
@@ -453,27 +509,23 @@ export class Scene3DRenderer {
     camY: number;
     pointer: Point;
     activeEntity: EntityId | null;
-    hover: EntityId | 'hatch' | null;
+    hover: EntityId | LabPropId | 'hatch' | 'dog' | null;
     focus: number;
     path: GridPoint[];
     hatchOpen: number;
     time: number;
     poses: Map<EntityId, Pose>;
+    propStates: Map<LabPropId, PropRenderState>;
+    dog: RoamingDogState;
     mobile: boolean;
   }): void {
     this.syncIsoCamera(params.camX, params.camY);
-
-    // Update Projects bay outline visibility & highlight
-    const bayMat = this.bayLines.material as THREE.LineBasicMaterial;
-    bayMat.color.setHex(params.hover === 'projects' || params.activeEntity === 'projects' ? 0x0000ff : 0x000055);
     this.floorGroup.visible = params.focus < 0.96;
 
-    // Update 3D A* hover navigation path on the floor
     if (params.path.length > 1 && !params.activeEntity && params.focus < 0.05) {
       const segPts: THREE.Vector3[] = [];
       for (let i = 1; i < params.path.length; i++) {
         const a = params.path[i - 1], b = params.path[i];
-        // Subdivide into dashed ticks with subtle marching animation
         const steps = 6;
         const shift = ((params.time * 0.003) % 1) / steps;
         for (let s = 0; s < steps; s += 2) {
@@ -489,14 +541,13 @@ export class Scene3DRenderer {
       this.pathLines.geometry = new THREE.BufferGeometry().setFromPoints(segPts);
       this.pathLines.visible = true;
       const last = params.path[params.path.length - 1];
-      this.pathGoal.position.set(last.gx, 0.028, last.gy);
+      this.pathGoal.position.set(last.gx, 0.03, last.gy);
       this.pathGoal.visible = true;
     } else {
       this.pathLines.visible = false;
       this.pathGoal.visible = false;
     }
 
-    // Update all 6 hardware sculptures & isolate active unit cleanly when focused
     for (const item of HARDWARE) {
       const rig = this.hardware.get(item.id)!;
       const isActive = params.activeEntity === item.entity;
@@ -508,18 +559,34 @@ export class Scene3DRenderer {
       }
     }
 
-    // Update hidden hatch
+    // Update all 6 scattered interactive voxel lab props
+    for (const def of LAB_PROPS) {
+      const prop = this.props.get(def.id)!;
+      prop.root.visible = !params.activeEntity && params.focus < 0.35;
+      if (prop.root.visible) {
+        const st = params.propStates.get(def.id)!;
+        prop.update(params.time, params.hover === def.id, st.activeFrac, st.clickCount);
+      }
+    }
+
+    this.roamingDog.root.visible = !params.activeEntity && params.focus < 0.35;
+    if (this.roamingDog.root.visible) {
+      this.roamingDog.updateRoaming({
+        ...params.dog,
+        hovered: params.hover === 'dog',
+        time: params.time,
+      });
+    }
+
     this.hatch.root.visible = !params.activeEntity && params.focus < 0.35;
     if (this.hatch.root.visible) {
       this.hatch.update(params.hatchOpen, params.hover === 'hatch', params.time);
     }
 
-    // Pass 1: Render 3D scene to half-res RenderTarget
     this.renderer.setRenderTarget(this.rt);
     this.renderer.clear();
     this.renderer.render(this.scene, this.camera);
 
-    // Pass 2: Black & Gold Bayer dithering + crisp silhouette post-process onto canvas
     this.postMat.uniforms.uAbyss.value = 0;
     this.postMat.uniforms.uFocus.value = params.focus;
     this.postMat.uniforms.uMobile.value = params.mobile ? 1 : 0;

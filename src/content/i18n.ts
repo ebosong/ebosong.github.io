@@ -1,4 +1,4 @@
-import type { EntityId, LocalizedText } from '../types/schema';
+import type { EntityId, HardwareId, LocalizedText } from '../types/schema';
 
 export const labels: Record<EntityId, LocalizedText> = {
   about: { en: 'About Me', zh: '关于我' },
@@ -7,19 +7,28 @@ export const labels: Record<EntityId, LocalizedText> = {
   notes: { en: 'Blogs & Notes', zh: '博客与笔记' },
   contact: { en: 'Contact', zh: '联系方式' },
 };
+
+// Distinct physical gesture prompt per hardware entity
+export const gestureHints: Record<HardwareId, LocalizedText> = {
+  sensor: { en: 'HOLD TO SCAN', zh: '长按扫描' },
+  gpu: { en: 'PULL BLADE ↘', zh: '拉出刀片 ↘' },
+  dog: { en: 'DRAG TO WALK', zh: '拖动走步' },
+  arms: { en: 'PULL UP TO GRASP', zh: '上拉夹取' },
+  vr: { en: 'SCROLL OR 2× CLICK', zh: '滚轮推近 / 双击' },
+  flag: { en: 'CLICK TO HOIST', zh: '点击升旗' },
+};
+
 export const returnHints: Record<EntityId, LocalizedText> = {
   about: { en: 'Stop scan to go back', zh: '停止扫描返回' },
   publications: { en: 'Dock compute node to go back', zh: '推回节点返回' },
-  projects: { en: 'Park lab units to go back', zh: '点击设备复位返回' },
+  projects: { en: 'Release grasp to go back', zh: '松开夹爪复位返回' },
   notes: { en: 'Exit VR POV to go back', zh: '摘下头显返回' },
   contact: { en: 'Clear waypoint to go back', zh: '收回航点返回' },
 };
+
 export const ui = {
-  lab: { en: 'A SMALL LAB. AN OPEN WORLD.', zh: '一间小实验室，一个开放世界。' },
-  discipline: { en: 'NAVIGATION / VISION–LANGUAGE–ACTION', zh: '具身导航 / 视觉—语言—动作' },
-  intro: { en: 'Learning to see, reason, and act.', zh: '学习感知、推理与行动。' },
-  explore: { en: 'Select a device. Explore the research.', zh: '点击设备，探索研究。' },
-  drag: { en: 'Drag to move around', zh: '拖动地面探索' },
+  welcome: { en: 'Welcome to my page.', zh: '欢迎来到我的主页。' },
+  drag: { en: 'Drag to move around', zh: '拖动棋盘探索' },
   index: { en: 'INDEX', zh: '索引' },
   indexLabel: { en: 'Research index', zh: '研究导航' },
   sound: { en: 'Sound effects', zh: '音效' },

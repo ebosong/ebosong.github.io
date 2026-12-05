@@ -19,13 +19,13 @@ export function screenToGrid(sx: number, sy: number, camX: number, camY: number,
 
 export function hitHardware(p: Point, base: Point, padding = 0): boolean {
   return (
-    p.x >= base.x - 32 - padding &&
-    p.x <= base.x + 32 + padding &&
-    p.y >= base.y - 68 - padding &&
-    p.y <= base.y + 12 + padding
+    p.x >= base.x - 42 - padding &&
+    p.x <= base.x + 42 + padding &&
+    p.y >= base.y - 88 - padding &&
+    p.y <= base.y + 16 + padding
   );
 }
 
-export function hitDiamond(p: Point, base: Point, halfWidth = 38, halfHeight = 20): boolean {
+export function hitDiamond(p: Point, base: Point, halfWidth = 52, halfHeight = 26): boolean {
   return Math.abs(p.x - base.x) / halfWidth + Math.abs(p.y - base.y) / halfHeight <= 1;
 }

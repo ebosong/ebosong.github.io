@@ -175,22 +175,17 @@ export default function App() {
       {isBoard && (
         <header className="site-mark">
           <h1>{profile.name[locale]}</h1>
-          <p>{locale === 'en' ? 'Embodied AI · Navigation & VLA' : '具身智能 · 导航与 VLA'}</p>
+          <p>{ui.welcome[locale]}</p>
         </header>
       )}
 
       <TopRightHUD
         locale={locale}
         muted={muted}
-        indexOpen={indexOpen}
         showReset={isBoard}
         onReset={() => engine.current?.resetCam()}
         onLocale={switchLocale}
         onMute={toggleMute}
-        onIndex={() => {
-          setFocusIndex(true);
-          setIndexOpen(value => !value);
-        }}
       />
 
       <KeyboardNavBar

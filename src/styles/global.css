@@ -36,28 +36,28 @@ button:hover, a:hover { color: var(--gold-bright); }
 #board-canvas { cursor: grab; }
 #hud-canvas { pointer-events: none; }
 
-/* Whisper-minimal gallery wordmark — never fights with the 3D scene or INDEX menu */
+/* Whisper-minimal gallery wordmark on subtle obsidian scrim for crispness over full-bleed lab dots */
 .site-mark {
   position: absolute;
-  top: 24px;
-  left: 32px;
+  top: 22px;
+  left: 28px;
   z-index: 20;
   pointer-events: none;
   display: grid;
-  gap: 3px;
+  gap: 4px;
+  padding: 6px 10px;
+  background: rgba(10, 10, 12, 0.86);
 }
 .site-mark h1 {
   margin: 0;
-  font: 500 20px/1.15 var(--serif);
-  letter-spacing: -0.3px;
+  font: 600 20px/1.2 var(--serif);
+  letter-spacing: 1px;
   color: var(--gold-bright);
 }
 .site-mark p {
   margin: 0;
-  font: 10px/1.3 var(--mono);
-  letter-spacing: 0.9px;
-  text-transform: uppercase;
-  color: var(--gold-mid);
+  font: italic 12px/1.35 var(--serif);
+  color: var(--gold);
 }
 
 /* Clean bottom-center exploration prompt sitting safely in the calm obsidian vignette */

@@ -13,12 +13,12 @@ export interface PaletteMaterials {
 
 export function createPaletteMaterials(): PaletteMaterials {
   return {
-    // Red channel encodes lit hardware luminance; post-shader maps it to Black & Gold Bayer dithering.
-    primary: new THREE.MeshPhongMaterial({ color: 0xdc0000, specular: 0x500000, shininess: 32 }),
-    light: new THREE.MeshPhongMaterial({ color: 0xff0000, specular: 0x700000, shininess: 48 }),
-    mid: new THREE.MeshLambertMaterial({ color: 0x860000 }),
-    dark: new THREE.MeshLambertMaterial({ color: 0x300000 }),
-    // Blue channel encodes bright champagne highlight / emissive LEDs / active laser cues.
+    // Flat-shaded voxel materials so each block face reads as one crisp uniform Black & Gold tone (Minecraft style!)
+    primary: new THREE.MeshPhongMaterial({ color: 0xdc0000, specular: 0x380000, shininess: 22, flatShading: true }),
+    light: new THREE.MeshPhongMaterial({ color: 0xff0000, specular: 0x550000, shininess: 32, flatShading: true }),
+    mid: new THREE.MeshLambertMaterial({ color: 0x8a0000, flatShading: true }),
+    dark: new THREE.MeshLambertMaterial({ color: 0x340000, flatShading: true }),
+    // Blue channel encodes glowing champagne accents (LEDs, optics, LiDAR rings, A* path)
     emissive: new THREE.MeshBasicMaterial({ color: 0x0000ff }),
     holo: new THREE.MeshBasicMaterial({ color: 0x00005a, side: THREE.DoubleSide, transparent: true, opacity: 1, depthWrite: false }),
   };
@@ -353,6 +353,171 @@ export function createGpuNode(baseMats: PaletteMaterials): AnimatedHardware {
         heatVoxels.forEach((v, i) => {
           const phase = (t * 0.85 + i * 0.2) % 1;
           v.position.set(-0.2 + i * 0.1, 1.08 + phase * 0.38, -0.05 + Math.sin(t * 3 + i) * 0.05);
+        });
+      }
+    },
+  };
+}
+
+export interface RoamingDogHandle {
+  root: THREE.Group;
+  updateRoaming(params: {
+    x: number;
+    z: number;
+    yaw: number;
+    trotting: boolean;
+    gaitPhase: number;
+    scanning: boolean;
+    greetBounce: number;
+    hovered: boolean;
+    time: number;
+  }): void;
+}
+
+/**
+ * AUTONOMOUS LAB COMPANION — Roaming Unitree Go2 Quadruped (patrols the open lab floor!)
+ */
+export function createRoamingQuadruped(baseMats: PaletteMaterials): RoamingDogHandle {
+  const m = cloneMaterials(baseMats);
+  const root = new THREE.Group();
+
+  const bodyRoot = new THREE.Group();
+  root.add(bodyRoot);
+
+  const torsoGroup = new THREE.Group();
+  torsoGroup.position.y = 0.45;
+  bodyRoot.add(torsoGroup);
+
+  const torso = new THREE.Mesh(new THREE.BoxGeometry(0.66, 0.17, 0.30), m.light);
+  torsoGroup.add(torso);
+
+  const topShell = new THREE.Mesh(new THREE.BoxGeometry(0.54, 0.05, 0.26), m.light);
+  topShell.position.y = 0.10;
+  torsoGroup.add(topShell);
+
+  // Front tapered head + glowing optical visor facing +X
+  const head = new THREE.Mesh(new THREE.BoxGeometry(0.19, 0.15, 0.24), m.light);
+  head.position.set(0.38, 0.02, 0);
+  torsoGroup.add(head);
+
+  const visor = new THREE.Mesh(new THREE.BoxGeometry(0.045, 0.065, 0.18), m.emissive);
+  visor.position.set(0.47, 0.025, 0);
+  torsoGroup.add(visor);
+
+  // Top Livox Mid-360 radar puck
+  const lidarMount = new THREE.Mesh(new THREE.CylinderGeometry(0.07, 0.085, 0.05, 10), m.primary);
+  lidarMount.position.set(0.18, 0.145, 0);
+  torsoGroup.add(lidarMount);
+
+  const lidarDome = new THREE.Mesh(new THREE.CylinderGeometry(0.09, 0.095, 0.09, 12), m.mid);
+  lidarDome.position.set(0.18, 0.21, 0);
+  torsoGroup.add(lidarDome);
+
+  const lidarGlow = new THREE.Mesh(new THREE.CylinderGeometry(0.093, 0.093, 0.028, 12), m.emissive);
+  lidarGlow.position.set(0.18, 0.21, 0);
+  torsoGroup.add(lidarGlow);
+
+  // Sweeping LiDAR wedge during pause/scan
+  const lidarArc = new THREE.Mesh(new THREE.RingGeometry(0.20, 0.72, 16, 1, -0.5, 1.0), m.holo);
+  lidarArc.rotation.x = -Math.PI / 2;
+  lidarArc.position.set(0.18, 0.215, 0);
+  lidarArc.visible = false;
+  torsoGroup.add(lidarArc);
+
+  interface LegRig { hip: THREE.Group; knee: THREE.Group; side: number; front: number }
+  const legs: LegRig[] = [];
+  const hipMotorGeo = new THREE.CylinderGeometry(0.07, 0.07, 0.09, 10);
+  const thighGeo = new THREE.BoxGeometry(0.09, 0.24, 0.08);
+  const shinGeo = new THREE.CylinderGeometry(0.045, 0.036, 0.24, 8);
+  const pawGeo = new THREE.SphereGeometry(0.048, 8, 8);
+
+  const legCoords: [number, number][] = [
+    [0.24, 0.17],
+    [0.24, -0.17],
+    [-0.24, 0.17],
+    [-0.24, -0.17],
+  ];
+  for (const [lx, lz] of legCoords) {
+    const hip = new THREE.Group();
+    hip.position.set(lx, -0.02, lz);
+
+    const motor = new THREE.Mesh(hipMotorGeo, m.primary);
+    motor.rotation.x = Math.PI / 2;
+    hip.add(motor);
+
+    const thigh = new THREE.Mesh(thighGeo, m.light);
+    thigh.position.set(-0.02, -0.11, lz > 0 ? 0.02 : -0.02);
+    hip.add(thigh);
+
+    const knee = new THREE.Group();
+    knee.position.set(-0.03, -0.21, lz > 0 ? 0.02 : -0.02);
+    const kneeJoint = new THREE.Mesh(new THREE.CylinderGeometry(0.05, 0.05, 0.08, 8), m.primary);
+    kneeJoint.rotation.x = Math.PI / 2;
+    knee.add(kneeJoint);
+
+    const shin = new THREE.Mesh(shinGeo, m.light);
+    shin.position.set(0.02, -0.11, 0);
+    knee.add(shin);
+
+    const paw = new THREE.Mesh(pawGeo, m.mid);
+    paw.position.set(0.03, -0.22, 0);
+    knee.add(paw);
+
+    hip.add(knee);
+    torsoGroup.add(hip);
+    legs.push({ hip, knee, side: lz > 0 ? 1 : -1, front: lx > 0 ? 1 : -1 });
+  }
+
+  // Trailing paw dust puffs while trotting
+  const dustGroup = new THREE.Group();
+  const dusts: THREE.Mesh[] = [];
+  for (let i = 0; i < 6; i++) {
+    const d = new THREE.Mesh(new THREE.BoxGeometry(0.045, 0.045, 0.045), m.emissive);
+    dusts.push(d);
+    dustGroup.add(d);
+  }
+  dustGroup.visible = false;
+  bodyRoot.add(dustGroup);
+
+  enableShadows(root, true, true);
+  lidarArc.castShadow = false;
+  dustGroup.traverse(o => { if (o instanceof THREE.Mesh) o.castShadow = false; });
+
+  const setHover = createHoverHelper(root);
+  return {
+    root,
+    updateRoaming({ x, z, yaw, trotting, gaitPhase, scanning, greetBounce, hovered, time }) {
+      setHover(hovered);
+      root.position.set(x, 0, z);
+      bodyRoot.rotation.y = yaw;
+
+      const t = time * 0.001;
+      const gait = trotting ? Math.sin(gaitPhase) : 0;
+      const breath = Math.sin(t * 3.0) * 0.012;
+      const trotHop = trotting ? Math.abs(gait) * 0.045 : 0;
+      const crouch = scanning ? 0.06 : 0;
+
+      torsoGroup.position.y = 0.45 + breath + trotHop + greetBounce * 0.16 - crouch;
+      torsoGroup.rotation.z = greetBounce > 0.05 ? 0.14 * greetBounce : scanning ? -0.06 : 0;
+
+      legs.forEach(leg => {
+        const pairSign = leg.front * leg.side;
+        const swing = trotting ? gait * pairSign * 0.54 : 0;
+        const kneeBend = trotting ? Math.max(0, gait * pairSign) * 0.56 : scanning ? 0.30 : 0;
+        leg.hip.rotation.z = 0.12 + swing - (scanning ? 0.15 : 0);
+        leg.knee.rotation.z = -0.26 - kneeBend;
+      });
+
+      lidarArc.visible = scanning || hovered || greetBounce > 0.05;
+      if (lidarArc.visible) {
+        lidarArc.rotation.z = Math.sin(t * 3.4) * 0.65;
+      }
+
+      dustGroup.visible = trotting;
+      if (trotting) {
+        dusts.forEach((d, i) => {
+          const p = (t * 4.5 + i * 0.19) % 1;
+          d.position.set(-0.34 - p * 0.22, 0.03 + p * 0.14, (i % 2 === 0 ? 0.16 : -0.16));
         });
       }
     },

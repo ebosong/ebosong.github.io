@@ -4,15 +4,13 @@ import { ui } from '../content/i18n';
 interface Props {
   locale: Locale;
   muted: boolean;
-  indexOpen: boolean;
   showReset: boolean;
   onReset: () => void;
   onLocale: (locale: Locale) => void;
   onMute: () => void;
-  onIndex: () => void;
 }
 
-export function TopRightHUD({ locale, muted, indexOpen, showReset, onReset, onLocale, onMute, onIndex }: Props) {
+export function TopRightHUD({ locale, muted, showReset, onReset, onLocale, onMute }: Props) {
   return (
     <div className="top-hud" aria-label={locale === 'en' ? 'Laboratory controls' : '实验室控制'}>
       {showReset && (
@@ -48,18 +46,6 @@ export function TopRightHUD({ locale, muted, indexOpen, showReset, onReset, onLo
           <i />
         </span>
         <span>SFX</span>
-      </button>
-      <button
-        type="button"
-        className={`hud-button ${indexOpen ? 'selected' : ''}`}
-        onClick={onIndex}
-        aria-expanded={indexOpen}
-        aria-controls="piezas"
-      >
-        <span>{ui.index[locale]}</span>
-        <span className="index-glyph" aria-hidden="true">
-          {indexOpen ? '−' : '+'}
-        </span>
       </button>
     </div>
   );

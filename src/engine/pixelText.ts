@@ -6,17 +6,23 @@ export function clearTextCache(): void {
   cache.clear();
 }
 
+export type PixelFontStyle = 'serif' | 'pixel';
+
 /**
- * Renders 1-bit hard-binarized pixel text (strictly alpha 0 or 255) and tightly crops
- * empty vertical/horizontal margins so labels and headings have zero dead whitespace.
- * Uses Silkscreen at exact multiples of 8px for Latin text (preventing glyph distortion)
- * and clean sans-serif binarization for CJK characters.
+ * Renders strict 1-bit binarized pixel text (alpha strictly 0 or 255) tightly cropped to its ink bbox.
+ * - 'serif' matches dapan.es's iconic 1-bit pixelated Lora serif labels & headings.
+ * - 'pixel' uses Silkscreen at native 8px multiples for tiny micro gesture cues.
+ * - CJK characters use crisp sans-serif binarization at >= 12px.
  */
-export function pixelText(text: string, size = 8, color: string = COLORS.gold): HTMLCanvasElement {
+export function pixelText(
+  text: string,
+  size = 11,
+  color: string = COLORS.gold,
+  style: PixelFontStyle = 'serif',
+): HTMLCanvasElement {
   const isCjk = /[\u3400-\u9fff]/.test(text);
-  // Silkscreen's native pixel grid is 8px multiples; CJK needs >= 12px for crisp strokes.
-  const effectiveSize = isCjk ? Math.max(12, size) : size >= 14 ? 16 : 8;
-  const key = `${text}:${effectiveSize}:${color}`;
+  const effectiveSize = isCjk ? Math.max(12, size) : style === 'pixel' ? (size >= 14 ? 16 : 8) : size;
+  const key = `${text}:${effectiveSize}:${color}:${style}`;
   const found = cache.get(key);
   if (found) return found;
 
@@ -24,26 +30,28 @@ export function pixelText(text: string, size = 8, color: string = COLORS.gold): 
   const pCtx = probe.getContext('2d', { willReadFrequently: true })!;
   const font = isCjk
     ? `600 ${effectiveSize}px "Fusion Pixel", "PingFang SC", "Microsoft YaHei", "Noto Sans SC", sans-serif`
-    : `400 ${effectiveSize}px Silkscreen, monospace`;
+    : style === 'pixel'
+      ? `400 ${effectiveSize}px Silkscreen, monospace`
+      : `600 ${effectiveSize}px Lora, Georgia, serif`;
 
   pCtx.font = font;
   const measured = Math.ceil(pCtx.measureText(text).width);
-  const rawW = Math.max(4, measured + 8);
-  const rawH = Math.ceil(effectiveSize * 1.8) + 4;
+  const rawW = Math.max(4, measured + 10);
+  const rawH = Math.ceil(effectiveSize * 1.8) + 6;
   probe.width = rawW;
   probe.height = rawH;
 
   pCtx.font = font;
   pCtx.textBaseline = 'top';
   pCtx.fillStyle = color;
-  pCtx.fillText(text, 2, 2);
+  pCtx.fillText(text, 3, 3);
 
   const img = pCtx.getImageData(0, 0, rawW, rawH);
   const hex = color.replace('#', '');
   const r = parseInt(hex.slice(0, 2), 16);
   const g = parseInt(hex.slice(2, 4), 16);
   const b = parseInt(hex.slice(4, 6), 16);
-  const threshold = isCjk ? 102 : 112;
+  const threshold = isCjk ? 102 : style === 'pixel' ? 112 : 108;
 
   let minX = rawW, minY = rawH, maxX = -1, maxY = -1;
   for (let y = 0; y < rawH; y++) {
@@ -78,7 +86,7 @@ export function pixelText(text: string, size = 8, color: string = COLORS.gold): 
     out.height = 1;
   }
 
-  if (cache.size > 240) cache.delete(cache.keys().next().value!);
+  if (cache.size > 260) cache.delete(cache.keys().next().value!);
   cache.set(key, out);
   return out;
 }
@@ -88,9 +96,9 @@ export function drawText(
   text: string,
   x: number,
   y: number,
-  options: { size?: number; color?: string; align?: 'left' | 'center' | 'right'; background?: boolean } = {},
+  options: { size?: number; color?: string; align?: 'left' | 'center' | 'right'; background?: boolean; style?: PixelFontStyle } = {},
 ): void {
-  const sprite = pixelText(text, options.size ?? 8, options.color ?? COLORS.gold);
+  const sprite = pixelText(text, options.size ?? 11, options.color ?? COLORS.gold, options.style ?? 'serif');
   const sx = Math.round(x - (options.align === 'center' ? sprite.width / 2 : options.align === 'right' ? sprite.width : 0));
   const sy = Math.round(y);
   if (options.background) {

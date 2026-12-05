@@ -7,7 +7,7 @@ export function PixelHeadingCanvas({ text }: { text: string }) {
     let alive = true;
     const draw = () => {
       if (!alive || !ref.current) return;
-      const sprite = pixelText(text, 16);
+      const sprite = pixelText(text, 18, undefined, 'serif');
       const canvas = ref.current;
       canvas.width = sprite.width;
       canvas.height = sprite.height;

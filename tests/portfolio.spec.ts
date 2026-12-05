@@ -5,7 +5,7 @@ import { findPath } from '../src/engine/pathfinder';
 import { samplePose } from '../src/engine/entityActions';
 
 async function openSection(page: Page, name: string) {
-  await page.getByRole('button', { name: 'INDEX', exact: false }).click();
+  await page.keyboard.press('Tab');
   await page.locator('#piezas').getByRole('button', { name, exact: false }).click();
   await expect(page.locator('#rotulo')).toBeVisible();
   await page.locator('#rotulo .section-eyebrow').click();
@@ -38,16 +38,65 @@ test('Chinese browser starts in English; dual canvases and offline assets render
   expect(errors).toEqual([]); expect(external).toEqual([]);
 });
 
-test('each Projects hardware opens the same page and both return together', async ({ page }) => {
+test('all 5 hardware entities respond to distinct gestures and outer wings require panning', async ({ page }) => {
   await page.goto('/');
-  for (const x of [972, 1140]) {
-    await page.mouse.click(x, 405);
-    await expect(page).toHaveURL(/#\/en\/projects$/);
-    await expect(page.locator('#board-canvas')).toHaveAttribute('data-phase', 'ENTITY_ACTIVE');
-    await expect(page.locator('#rotulo .project-list > li')).toHaveCount(4);
-    await page.screenshot({ path: `test-results/projects-${x}.png`, animations: 'disabled' });
-    await page.keyboard.press('Escape'); await boardIdle(page);
-  }
+  // Verify bilingual identity (EN: Yibo Song + Welcome to my page., ZH: 宋翌博) & no INDEX button
+  await expect(page.locator('.site-mark h1')).toHaveText('Yibo Song');
+  await expect(page.locator('.site-mark p')).toHaveText('Welcome to my page.');
+  await expect(page.locator('.top-hud').getByRole('button', { name: /INDEX/i })).toHaveCount(0);
+  await page.getByRole('button', { name: '中', exact: true }).click();
+  await expect(page.locator('.site-mark h1')).toHaveText('宋翌博');
+  await page.getByRole('button', { name: 'EN', exact: true }).click();
+  await expect(page.locator('.site-mark h1')).toHaveText('Yibo Song');
+
+  // Click inner-right Micro Drone Easter-egg prop at (1, -2) -> (1056, 394)
+  await page.mouse.click(1056, 380);
+  await expect(page.locator('#board-canvas')).toHaveAttribute('data-phase', 'BOARD_IDLE');
+
+  // 1. About Me (Stereo RGB-D + Livox at 720, 400): Press & Hold to scan
+  await page.mouse.move(720, 400);
+  await page.mouse.down();
+  await page.waitForTimeout(600);
+  await page.mouse.up();
+  await expect(page).toHaveURL(/#\/en\/about$/);
+  await expect(page.locator('#rotulo')).toBeVisible();
+  await page.keyboard.press('Escape'); await boardIdle(page);
+
+  // 2. Publications (GPU Compute Rack at 272, 185): Pull blade out ↘
+  await page.mouse.move(272, 185);
+  await page.mouse.down();
+  await page.mouse.move(340, 245, { steps: 8 });
+  await page.mouse.up();
+  await expect(page).toHaveURL(/#\/en\/publications$/);
+  await expect(page.locator('#rotulo')).toBeVisible();
+  await page.keyboard.press('Escape'); await boardIdle(page);
+
+  // 3. Contact (Waypoint Flag at 1056, 680): Single-click to hoist & ping
+  await page.mouse.click(1056, 680);
+  await expect(page).toHaveURL(/#\/en\/contact$/);
+  await expect(page.locator('#rotulo')).toBeVisible();
+  await page.keyboard.press('Escape'); await boardIdle(page);
+
+  // 4. Pan right to discover outer-right Projects (ALOHA Dual-Arm at 832, 260): Pull UP to grasp & lift cube
+  for (let i = 0; i < 14; i++) await page.keyboard.press('ArrowRight');
+  await page.screenshot({ path: 'test-results/desktop-pan-right.png', animations: 'disabled' });
+  await page.mouse.move(832, 260);
+  await page.mouse.down();
+  await page.mouse.move(832, 180, { steps: 8 });
+  await page.mouse.up();
+  await expect(page).toHaveURL(/#\/en\/projects$/);
+  await expect(page.locator('#board-canvas')).toHaveAttribute('data-phase', 'ENTITY_ACTIVE');
+  await expect(page.locator('#rotulo .project-list > li')).toHaveCount(4);
+  await page.screenshot({ path: 'test-results/projects-arms.png', animations: 'disabled' });
+  await page.keyboard.press('Escape'); await boardIdle(page);
+
+  // 5. Pan far left to discover outer-left Blogs & Notes (VR Headset at 608, 475): Double-click to enter VR POV
+  for (let i = 0; i < 28; i++) await page.keyboard.press('ArrowLeft');
+  await page.screenshot({ path: 'test-results/desktop-pan-left.png', animations: 'disabled' });
+  await page.mouse.dblclick(608, 475);
+  await expect(page).toHaveURL(/#\/en\/notes$/);
+  await expect(page.locator('#rotulo')).toBeVisible();
+  await page.keyboard.press('Escape'); await boardIdle(page);
 });
 
 test('all hardware sections, filters, BibTeX copy, and generated CV work', async ({ page, context }) => {
@@ -109,16 +158,16 @@ test('direct bilingual notes, browser back and invalid article are handled', asy
 
 test('hidden hatch opens once, enters on second click, and stays open after exit', async ({ page }) => {
   await page.goto('/');
-  await page.mouse.click(216, 558);
+  await page.mouse.click(384, 506);
   await expect(page.locator('#board-canvas')).toHaveAttribute('data-phase', 'HATCH_OPENING');
   await boardIdle(page);
   await page.screenshot({ path: 'test-results/hatch-open.png' });
-  await page.mouse.click(216, 558);
+  await page.mouse.click(384, 506);
   await expect(page.locator('#board-canvas')).toHaveAttribute('data-phase', 'ABYSS_ACTIVE');
   await page.mouse.move(950, 350);
   await page.screenshot({ path: 'test-results/sim2real-abyss.png' });
   await page.keyboard.press('Escape'); await boardIdle(page);
-  await page.mouse.click(216, 558);
+  await page.mouse.click(384, 506);
   await expect(page.locator('#board-canvas')).toHaveAttribute('data-phase', 'ABYSS_ACTIVE');
   await page.getByRole('button', { name: /RETURN TO LAB/ }).click(); await boardIdle(page);
 });
@@ -146,8 +195,7 @@ test('390×844 touch layout supports browsing and inner scrolling', async ({ bro
   await expect(page.locator('#board-canvas')).toHaveAttribute('width', '195');
   await expect(page.locator('#board-canvas')).toHaveAttribute('height', '422');
   await page.screenshot({ path: 'test-results/mobile-lab.png', animations: 'disabled', scale: 'css' });
-  await page.getByRole('button', { name: 'INDEX', exact: false }).tap();
-  await page.locator('#piezas').getByRole('button', { name: 'Projects', exact: false }).tap();
+  await page.goto('http://127.0.0.1:5173/#/en/projects');
   await expect(page.locator('#rotulo')).toBeVisible();
   await expect(page).toHaveURL(/projects/);
   await page.screenshot({ path: 'test-results/mobile-projects.png', animations: 'disabled', scale: 'css' });
