@@ -73,18 +73,19 @@ export function createSensorRig(baseMats: PaletteMaterials): AnimatedHardware {
   const m = cloneMaterials(baseMats);
   const root = new THREE.Group();
 
-  // Three sturdy splayed tripod legs connected solidly to central machined hub
+  // Three sturdy splayed surveyor tripod legs with locking collars + rubber feet
   const hubY = 0.56;
-  const hub = new THREE.Mesh(new THREE.CylinderGeometry(0.13, 0.15, 0.12, 8), m.mid);
+  const hub = new THREE.Mesh(new THREE.CylinderGeometry(0.14, 0.16, 0.11, 8), m.mid);
   hub.position.y = hubY;
   root.add(hub);
 
-  const legGeo = new THREE.CylinderGeometry(0.032, 0.026, 0.72, 6);
-  const footGeo = new THREE.CylinderGeometry(0.045, 0.052, 0.04, 6);
+  const legGeo = new THREE.CylinderGeometry(0.036, 0.028, 0.72, 6);
+  const collarGeo = new THREE.CylinderGeometry(0.048, 0.048, 0.07, 6);
+  const footGeo = new THREE.CylinderGeometry(0.048, 0.056, 0.05, 6);
   for (let i = 0; i < 3; i++) {
     const angle = (i * Math.PI * 2) / 3 + Math.PI / 6;
-    const fx = Math.cos(angle) * 0.34;
-    const fz = Math.sin(angle) * 0.34;
+    const fx = Math.cos(angle) * 0.36;
+    const fz = Math.sin(angle) * 0.36;
 
     const leg = new THREE.Mesh(legGeo, m.primary);
     leg.position.set(fx * 0.52, hubY * 0.5, fz * 0.52);
@@ -92,75 +93,97 @@ export function createSensorRig(baseMats: PaletteMaterials): AnimatedHardware {
     leg.rotateX(Math.PI / 2);
     root.add(leg);
 
+    const collar = new THREE.Mesh(collarGeo, m.light);
+    collar.position.set(fx * 0.52, hubY * 0.5, fz * 0.52);
+    collar.lookAt(fx, 0, fz);
+    collar.rotateX(Math.PI / 2);
+    root.add(collar);
+
     const foot = new THREE.Mesh(footGeo, m.dark);
-    foot.position.set(fx, 0.02, fz);
+    foot.position.set(fx, 0.025, fz);
     root.add(foot);
 
-    // Mid-height spreader strut
-    const strut = new THREE.Mesh(new THREE.BoxGeometry(0.03, 0.025, 0.22), m.mid);
-    strut.position.set(fx * 0.35, 0.24, fz * 0.35);
+    const strut = new THREE.Mesh(new THREE.BoxGeometry(0.03, 0.025, 0.24), m.mid);
+    strut.position.set(fx * 0.36, 0.24, fz * 0.36);
     strut.lookAt(0, 0.24, 0);
     root.add(strut);
   }
 
-  // Solid center elevation column (no disconnected floating head!)
+  // Geared central elevation column + side tripod crank handle (classic camera tripod silhouette!)
   const column = new THREE.Mesh(new THREE.CylinderGeometry(0.055, 0.055, 0.34, 8), m.light);
   column.position.y = hubY + 0.16;
   root.add(column);
 
-  // Pan-tilt sensor head assembly
+  // Pan-tilt camera head assembly with unmistakable rear pan-handle arm
   const headGroup = new THREE.Group();
   headGroup.position.y = hubY + 0.34;
-  headGroup.rotation.y = Math.PI / 4; // Face isometric viewer cleanly
+  headGroup.rotation.y = Math.PI / 4;
   root.add(headGroup);
 
-  // Gimbal mount base
-  const mount = new THREE.Mesh(new THREE.BoxGeometry(0.24, 0.07, 0.18), m.mid);
+  const mount = new THREE.Mesh(new THREE.BoxGeometry(0.26, 0.075, 0.20), m.dark);
   mount.position.y = 0.02;
   headGroup.add(mount);
 
-  // RealSense-style wide stereo RGB-D bar
-  const bar = new THREE.Mesh(new THREE.BoxGeometry(0.56, 0.16, 0.18), m.primary);
-  bar.position.y = 0.13;
+  const panHandle = new THREE.Mesh(new THREE.CylinderGeometry(0.018, 0.022, 0.34, 6), m.mid);
+  panHandle.rotation.x = Math.PI / 2 + 0.32;
+  panHandle.position.set(0.06, -0.02, -0.22);
+  const panGrip = new THREE.Mesh(new THREE.CylinderGeometry(0.028, 0.028, 0.12, 6), m.dark);
+  panGrip.rotation.x = Math.PI / 2 + 0.32;
+  panGrip.position.set(0.06, -0.06, -0.34);
+  headGroup.add(panHandle, panGrip);
+
+  // Sleek RealSense / ZED Stereo RGB-D Camera Housing with protruding cylindrical lens barrels!
+  const bar = new THREE.Mesh(new THREE.BoxGeometry(0.60, 0.19, 0.20), m.primary);
+  bar.position.y = 0.145;
   headGroup.add(bar);
 
-  const barTrim = new THREE.Mesh(new THREE.BoxGeometry(0.58, 0.03, 0.19), m.light);
-  barTrim.position.y = 0.21;
+  const barFront = new THREE.Mesh(new THREE.BoxGeometry(0.56, 0.15, 0.03), m.dark);
+  barFront.position.set(0, 0.145, 0.10);
+  headGroup.add(barFront);
+
+  const barTrim = new THREE.Mesh(new THREE.BoxGeometry(0.62, 0.03, 0.21), m.light);
+  barTrim.position.y = 0.245;
   headGroup.add(barTrim);
 
-  // Dual recessed optical lenses + center IR emitter
-  const lensBezelGeo = new THREE.CylinderGeometry(0.055, 0.055, 0.035, 12);
-  const lensCoreGeo = new THREE.CylinderGeometry(0.032, 0.032, 0.04, 12);
-  for (const lx of [-0.16, 0.16]) {
-    const bezel = new THREE.Mesh(lensBezelGeo, m.dark);
-    bezel.rotation.x = Math.PI / 2;
-    bezel.position.set(lx, 0.13, 0.09);
-    headGroup.add(bezel);
+  // Twin protruding multi-ring optical lens barrels + central IR dot projector
+  const lensOuterGeo = new THREE.CylinderGeometry(0.068, 0.074, 0.075, 12);
+  const lensGlassGeo = new THREE.CylinderGeometry(0.050, 0.050, 0.082, 12);
+  const lensGlintGeo = new THREE.CylinderGeometry(0.022, 0.022, 0.088, 10);
+  for (const lx of [-0.17, 0.17]) {
+    const barrel = new THREE.Mesh(lensOuterGeo, m.light);
+    barrel.rotation.x = Math.PI / 2;
+    barrel.position.set(lx, 0.145, 0.125);
+    headGroup.add(barrel);
 
-    const core = new THREE.Mesh(lensCoreGeo, m.emissive);
-    core.rotation.x = Math.PI / 2;
-    core.position.set(lx, 0.13, 0.095);
-    headGroup.add(core);
+    const glass = new THREE.Mesh(lensGlassGeo, m.dark);
+    glass.rotation.x = Math.PI / 2;
+    glass.position.set(lx, 0.145, 0.13);
+    headGroup.add(glass);
+
+    const glint = new THREE.Mesh(lensGlintGeo, m.emissive);
+    glint.rotation.x = Math.PI / 2;
+    glint.position.set(lx, 0.145, 0.132);
+    headGroup.add(glint);
   }
-  const irDot = new THREE.Mesh(new THREE.BoxGeometry(0.045, 0.03, 0.03), m.emissive);
-  irDot.position.set(0, 0.13, 0.095);
+  const irDot = new THREE.Mesh(new THREE.BoxGeometry(0.055, 0.03, 0.035), m.emissive);
+  irDot.position.set(0, 0.145, 0.115);
   headGroup.add(irDot);
 
-  // Livox Mid-360 cylindrical LiDAR dome mounted solidly on top of stereo bar
-  const lidarNeck = new THREE.Mesh(new THREE.CylinderGeometry(0.07, 0.09, 0.06, 10), m.mid);
-  lidarNeck.position.y = 0.24;
+  // Livox Mid-360 cylindrical 360° LiDAR turret on top with distinct dark optical window & glowing laser band
+  const lidarNeck = new THREE.Mesh(new THREE.CylinderGeometry(0.085, 0.10, 0.05, 10), m.mid);
+  lidarNeck.position.y = 0.275;
   headGroup.add(lidarNeck);
 
-  const lidarBody = new THREE.Mesh(new THREE.CylinderGeometry(0.125, 0.135, 0.14, 14), m.dark);
-  lidarBody.position.y = 0.34;
+  const lidarBody = new THREE.Mesh(new THREE.CylinderGeometry(0.14, 0.145, 0.14, 14), m.dark);
+  lidarBody.position.y = 0.365;
   headGroup.add(lidarBody);
 
-  const lidarRing = new THREE.Mesh(new THREE.CylinderGeometry(0.13, 0.13, 0.035, 14), m.emissive);
-  lidarRing.position.y = 0.35;
+  const lidarRing = new THREE.Mesh(new THREE.CylinderGeometry(0.144, 0.144, 0.032, 14), m.emissive);
+  lidarRing.position.y = 0.37;
   headGroup.add(lidarRing);
 
-  const lidarCap = new THREE.Mesh(new THREE.CylinderGeometry(0.105, 0.128, 0.05, 14), m.light);
-  lidarCap.position.y = 0.43;
+  const lidarCap = new THREE.Mesh(new THREE.CylinderGeometry(0.12, 0.145, 0.05, 14), m.light);
+  lidarCap.position.y = 0.455;
   headGroup.add(lidarCap);
 
   // Active scan effects: expanding floor scan ring + orbiting 3D point cloud
@@ -241,70 +264,102 @@ export function createGpuNode(baseMats: PaletteMaterials): AnimatedHardware {
     }
   }
 
-  // Main outer 4U server rack tower
-  const body = new THREE.Mesh(new THREE.BoxGeometry(0.62, 0.96, 0.62), m.primary);
-  body.position.y = 0.53;
+  // Main outer 19-inch Enterprise GPU Server Rack Cabinet (clean layered chassis — zero accidental face!)
+  const body = new THREE.Mesh(new THREE.BoxGeometry(0.64, 1.04, 0.62), m.dark);
+  body.position.y = 0.57;
   chassisGroup.add(body);
 
-  // Top beveled cap + exhaust vent strips
-  const topCap = new THREE.Mesh(new THREE.BoxGeometry(0.64, 0.045, 0.64), m.light);
-  topCap.position.y = 1.02;
-  chassisGroup.add(topCap);
+  // Brushed-gold side chassis panels & top exhaust roof with dual fan grilles
+  const leftSide = new THREE.Mesh(new THREE.BoxGeometry(0.05, 1.02, 0.60), m.primary);
+  leftSide.position.set(-0.305, 0.57, 0);
+  const rightSide = new THREE.Mesh(new THREE.BoxGeometry(0.05, 1.02, 0.60), m.primary);
+  rightSide.position.set(0.305, 0.57, 0);
+  const topCap = new THREE.Mesh(new THREE.BoxGeometry(0.66, 0.05, 0.64), m.light);
+  topCap.position.y = 1.11;
+  chassisGroup.add(leftSide, rightSide, topCap);
 
-  // Front vertical rack rails (+Z face)
+  // Top dual exhaust fan rings (unmistakable server rack roof detail!)
+  for (const fx of [-0.14, 0.14]) {
+    const fanRim = new THREE.Mesh(new THREE.CylinderGeometry(0.11, 0.11, 0.025, 10), m.dark);
+    fanRim.position.set(fx, 1.14, -0.02);
+    const fanHub = new THREE.Mesh(new THREE.CylinderGeometry(0.04, 0.04, 0.03, 8), m.primary);
+    fanHub.position.set(fx, 1.145, -0.02);
+    chassisGroup.add(fanRim, fanHub);
+  }
+
+  // Front vertical rack-mount rails (+Z face)
   for (const hx of [-0.30, 0.30]) {
-    const rail = new THREE.Mesh(new THREE.BoxGeometry(0.055, 0.92, 0.06), m.light);
-    rail.position.set(hx, 0.53, 0.30);
+    const rail = new THREE.Mesh(new THREE.BoxGeometry(0.06, 1.02, 0.07), m.light);
+    rail.position.set(hx, 0.57, 0.30);
     chassisGroup.add(rail);
   }
 
-  // Side ventilation ribs (+X face visible in 3/4 isometric view)
+  // Side ventilation louver ribs (+X face visible in 3/4 isometric view)
   for (let i = 0; i < 6; i++) {
-    const rib = new THREE.Mesh(new THREE.BoxGeometry(0.03, 0.04, 0.44), m.mid);
-    rib.position.set(0.315, 0.18 + i * 0.13, 0);
+    const rib = new THREE.Mesh(new THREE.BoxGeometry(0.03, 0.045, 0.44), m.mid);
+    rib.position.set(0.33, 0.18 + i * 0.145, 0);
     chassisGroup.add(rib);
   }
 
-  // Lower 3 stacked GPU blades on front (+Z) with crisp dark slots
+  // Lower 3 stacked 1U/2U enterprise server blades (crisp horizontal slats, side handles & left power LEDs)
   for (let i = 0; i < 3; i++) {
-    const bay = new THREE.Mesh(new THREE.BoxGeometry(0.50, 0.11, 0.05), m.mid);
-    bay.position.set(0, 0.18 + i * 0.15, 0.30);
-    chassisGroup.add(bay);
-    const slit = new THREE.Mesh(new THREE.BoxGeometry(0.42, 0.025, 0.06), m.dark);
-    slit.position.set(0, 0.18 + i * 0.15, 0.305);
-    chassisGroup.add(slit);
+    const y = 0.18 + i * 0.18;
+    const faceplate = new THREE.Mesh(new THREE.BoxGeometry(0.52, 0.135, 0.05), m.primary);
+    faceplate.position.set(0, y, 0.30);
+    chassisGroup.add(faceplate);
+    const vent = new THREE.Mesh(new THREE.BoxGeometry(0.32, 0.065, 0.058), m.dark);
+    vent.position.set(0.05, y, 0.305);
+    chassisGroup.add(vent);
+    const pwr = new THREE.Mesh(new THREE.BoxGeometry(0.05, 0.03, 0.03), m.emissive);
+    pwr.position.set(-0.18, y, 0.32);
+    chassisGroup.add(pwr);
+    // Twin vertical pull-handles on left & right of each blade
+    for (const sx of [-0.24, 0.24]) {
+      const ear = new THREE.Mesh(new THREE.BoxGeometry(0.03, 0.09, 0.055), m.light);
+      ear.position.set(sx, y, 0.325);
+      chassisGroup.add(ear);
+    }
   }
 
-  // Upper sliding 8-GPU compute blade tray (slides forward along +Z)
+  // Upper sliding 2U NVIDIA DGX 8-GPU compute blade tray (slides cleanly forward along +Z!)
   const bladeGroup = new THREE.Group();
-  bladeGroup.position.set(0, 0.74, 0.04);
+  bladeGroup.position.set(0, 0.84, 0.04);
   chassisGroup.add(bladeGroup);
 
-  const tray = new THREE.Mesh(new THREE.BoxGeometry(0.52, 0.32, 0.54), m.mid);
+  const tray = new THREE.Mesh(new THREE.BoxGeometry(0.52, 0.30, 0.54), m.mid);
   bladeGroup.add(tray);
 
-  const frontPlate = new THREE.Mesh(new THREE.BoxGeometry(0.54, 0.34, 0.05), m.light);
+  const frontPlate = new THREE.Mesh(new THREE.BoxGeometry(0.54, 0.32, 0.055), m.primary);
   frontPlate.position.z = 0.27;
   bladeGroup.add(frontPlate);
 
-  // 4 visible GPU heatsink fin blocks inside the sliding blade
-  for (let i = 0; i < 4; i++) {
-    const fin = new THREE.Mesh(new THREE.BoxGeometry(0.095, 0.22, 0.38), m.primary);
-    fin.position.set(-0.18 + i * 0.12, 0.08, -0.02);
-    bladeGroup.add(fin);
+  // Dark horizontal intake mesh grille on lower half of sliding faceplate
+  const bladeGrill = new THREE.Mesh(new THREE.BoxGeometry(0.40, 0.10, 0.04), m.dark);
+  bladeGrill.position.set(0, -0.055, 0.285);
+  bladeGroup.add(bladeGrill);
+
+  // Twin vertical side rack pull-handles (left & right — iconic server blade look!)
+  for (const sx of [-0.245, 0.245]) {
+    const h = new THREE.Mesh(new THREE.BoxGeometry(0.035, 0.22, 0.065), m.light);
+    h.position.set(sx, 0, 0.315);
+    bladeGroup.add(h);
   }
 
-  // Front pull handle bar
-  const handle = new THREE.Mesh(new THREE.BoxGeometry(0.28, 0.03, 0.045), m.dark);
-  handle.position.set(0, -0.08, 0.31);
-  bladeGroup.add(handle);
+  // 4 visible vertical GPU heatsink cards + glowing gold GPU bridges inside the sliding blade!
+  for (let i = 0; i < 4; i++) {
+    const fin = new THREE.Mesh(new THREE.BoxGeometry(0.095, 0.22, 0.38), m.light);
+    fin.position.set(-0.18 + i * 0.12, 0.08, -0.02);
+    const gpuStrip = new THREE.Mesh(new THREE.BoxGeometry(0.06, 0.025, 0.30), m.emissive);
+    gpuStrip.position.set(-0.18 + i * 0.12, 0.195, -0.02);
+    bladeGroup.add(fin, gpuStrip);
+  }
 
-  // 8 crisp horizontal GPU load LEDs across the top of the sliding blade faceplate
+  // 8 crisp horizontal GPU load LEDs across the upper bezel of the sliding blade faceplate
   const leds: THREE.Mesh[] = [];
-  const ledGeo = new THREE.BoxGeometry(0.038, 0.038, 0.03);
+  const ledGeo = new THREE.BoxGeometry(0.036, 0.036, 0.03);
   for (let i = 0; i < 8; i++) {
     const led = new THREE.Mesh(ledGeo, m.emissive);
-    led.position.set(-0.21 + i * 0.06, 0.07, 0.295);
+    led.position.set(-0.19 + i * 0.054, 0.075, 0.305);
     leds.push(led);
     bladeGroup.add(led);
   }
@@ -403,14 +458,32 @@ export function createRoamingQuadruped(baseMats: PaletteMaterials): RoamingDogHa
   topShell.position.y = 0.10;
   torsoGroup.add(topShell);
 
-  // Front tapered head + glowing optical visor facing +X
-  const head = new THREE.Mesh(new THREE.BoxGeometry(0.19, 0.15, 0.24), m.light);
-  head.position.set(0.38, 0.02, 0);
+  // Sleek tapered quadruped head with dark binocular stereo visor & twin glowing camera eyes + cute stubby antenna tail!
+  const head = new THREE.Mesh(new THREE.BoxGeometry(0.21, 0.15, 0.24), m.light);
+  head.position.set(0.39, 0.03, 0);
   torsoGroup.add(head);
 
-  const visor = new THREE.Mesh(new THREE.BoxGeometry(0.045, 0.065, 0.18), m.emissive);
-  visor.position.set(0.47, 0.025, 0);
-  torsoGroup.add(visor);
+  const faceMask = new THREE.Mesh(new THREE.BoxGeometry(0.04, 0.095, 0.20), m.dark);
+  faceMask.position.set(0.49, 0.03, 0);
+  torsoGroup.add(faceMask);
+
+  for (const ez of [-0.055, 0.055]) {
+    const eye = new THREE.Mesh(new THREE.BoxGeometry(0.03, 0.04, 0.045), m.emissive);
+    eye.position.set(0.505, 0.035, ez);
+    torsoGroup.add(eye);
+  }
+
+  // Cute stubby rear tail/antenna nub + dark side cooling vents on torso
+  const tail = new THREE.Mesh(new THREE.BoxGeometry(0.11, 0.05, 0.06), m.primary);
+  tail.position.set(-0.37, 0.08, 0);
+  tail.rotation.z = -0.45;
+  torsoGroup.add(tail);
+
+  for (const sz of [-0.155, 0.155]) {
+    const sidePlate = new THREE.Mesh(new THREE.BoxGeometry(0.36, 0.085, 0.02), m.primary);
+    sidePlate.position.set(0, -0.01, sz);
+    torsoGroup.add(sidePlate);
+  }
 
   // Top Livox Mid-360 radar puck
   const lidarMount = new THREE.Mesh(new THREE.CylinderGeometry(0.07, 0.085, 0.05, 10), m.primary);
@@ -785,6 +858,20 @@ export function createDualArm(baseMats: PaletteMaterials): AnimatedHardware {
   brace.position.set(0, 0.12, -0.18);
   benchGroup.add(brace);
 
+  // Classic ALOHA rear overhead camera arch well clear behind the dual arms (z = -0.25)
+  for (const gx of [-0.40, 0.40]) {
+    const post = new THREE.Mesh(new THREE.BoxGeometry(0.04, 0.56, 0.04), m.mid);
+    post.position.set(gx, 0.70, -0.25);
+    benchGroup.add(post);
+  }
+  const archBar = new THREE.Mesh(new THREE.BoxGeometry(0.84, 0.04, 0.045), m.primary);
+  archBar.position.set(0, 0.98, -0.25);
+  const topCam = new THREE.Mesh(new THREE.BoxGeometry(0.14, 0.07, 0.09), m.dark);
+  topCam.position.set(0, 0.97, -0.21);
+  const topCamLens = new THREE.Mesh(new THREE.BoxGeometry(0.05, 0.03, 0.03), m.emissive);
+  topCamLens.position.set(0, 0.96, -0.165);
+  benchGroup.add(archBar, topCam, topCamLens);
+
   // Target manipulation cube on the bench center (exact z = 0 plane aligned with both arms!)
   const CUBE_SIZE = 0.16;
   const CUBE_HALF = CUBE_SIZE / 2;
@@ -941,83 +1028,99 @@ export function createVrRig(baseMats: PaletteMaterials): AnimatedHardware {
   dockGroup.rotation.y = Math.PI / 4;
   root.add(dockGroup);
 
-  // Clean beveled museum dock
-  const dockBase = new THREE.Mesh(new THREE.BoxGeometry(0.76, 0.10, 0.48), m.mid);
-  dockBase.position.y = 0.05;
+  // Sleek elevated display dock + tilted VR headset stand
+  const dockBase = new THREE.Mesh(new THREE.BoxGeometry(0.84, 0.09, 0.50), m.mid);
+  dockBase.position.y = 0.045;
   dockGroup.add(dockBase);
 
-  const dockTop = new THREE.Mesh(new THREE.BoxGeometry(0.72, 0.03, 0.44), m.primary);
-  dockTop.position.y = 0.115;
+  const dockTop = new THREE.Mesh(new THREE.BoxGeometry(0.80, 0.03, 0.46), m.primary);
+  dockTop.position.y = 0.105;
   dockGroup.add(dockTop);
 
-  // Center pedestal cradle for VR headset
-  const cradle = new THREE.Mesh(new THREE.CylinderGeometry(0.08, 0.12, 0.14, 8), m.dark);
-  cradle.position.set(0, 0.19, -0.02);
-  dockGroup.add(cradle);
+  // Sculpted stand neck lifting the VR headset clearly into view
+  const cradleBase = new THREE.Mesh(new THREE.CylinderGeometry(0.11, 0.14, 0.07, 8), m.dark);
+  cradleBase.position.set(0, 0.15, -0.02);
+  const cradleStem = new THREE.Mesh(new THREE.BoxGeometry(0.09, 0.24, 0.09), m.mid);
+  cradleStem.position.set(0, 0.26, -0.03);
+  dockGroup.add(cradleBase, cradleStem);
 
-  // VR Headset assembly (levitates smoothly on activation!)
+  // Unmistakable Meta Quest / Vision Pro VR Headset assembly (levitates smoothly on activation!)
   const visorGroup = new THREE.Group();
-  visorGroup.position.set(0, 0.34, 0.02);
+  visorGroup.position.set(0, 0.44, 0.02);
   dockGroup.add(visorGroup);
 
-  // Sleek visor body
-  const visorBody = new THREE.Mesh(new THREE.BoxGeometry(0.42, 0.21, 0.22), m.primary);
+  // Bright champagne-gold rounded goggle housing + dark plush face cushion behind it
+  const visorBody = new THREE.Mesh(new THREE.BoxGeometry(0.46, 0.22, 0.20), m.light);
   visorGroup.add(visorBody);
 
-  // Front curved glossy faceplate + glowing optical visor strip
-  const facePlate = new THREE.Mesh(new THREE.BoxGeometry(0.38, 0.16, 0.04), m.dark);
-  facePlate.position.z = 0.115;
+  const faceGasket = new THREE.Mesh(new THREE.BoxGeometry(0.42, 0.19, 0.07), m.dark);
+  faceGasket.position.z = -0.12;
+  visorGroup.add(faceGasket);
+
+  // Curved glossy dark glass front ski-goggle lens plate + twin passthrough cameras + glowing eye-visor bar
+  const facePlate = new THREE.Mesh(new THREE.BoxGeometry(0.42, 0.17, 0.045), m.dark);
+  facePlate.position.z = 0.105;
   visorGroup.add(facePlate);
 
-  const visorGlow = new THREE.Mesh(new THREE.BoxGeometry(0.30, 0.045, 0.025), m.emissive);
-  visorGlow.position.set(0, 0.01, 0.13);
+  const visorGlow = new THREE.Mesh(new THREE.BoxGeometry(0.32, 0.042, 0.025), m.emissive);
+  visorGlow.position.set(0, 0.005, 0.125);
   visorGroup.add(visorGlow);
 
-  // Rigid headstrap arc extending backward
-  const strapArc = new THREE.Mesh(new THREE.TorusGeometry(0.19, 0.028, 8, 16, Math.PI), m.light);
+  for (const cx of [-0.16, 0.16]) {
+    const cam = new THREE.Mesh(new THREE.CylinderGeometry(0.024, 0.024, 0.03, 8), m.light);
+    cam.rotation.x = Math.PI / 2;
+    cam.position.set(cx, -0.045, 0.12);
+    visorGroup.add(cam);
+  }
+
+  // Bold white-gold rigid elite halo headstrap + rear battery counter-pad + top comfort strap
+  const strapArc = new THREE.Mesh(new THREE.TorusGeometry(0.21, 0.032, 8, 18, Math.PI), m.light);
   strapArc.rotation.x = Math.PI / 2;
   strapArc.rotation.z = Math.PI;
-  strapArc.position.set(0, 0.02, -0.06);
+  strapArc.position.set(0, 0.02, -0.07);
   visorGroup.add(strapArc);
 
-  const topStrap = new THREE.Mesh(new THREE.BoxGeometry(0.055, 0.025, 0.28), m.mid);
-  topStrap.position.set(0, 0.11, -0.11);
+  const rearPad = new THREE.Mesh(new THREE.BoxGeometry(0.18, 0.11, 0.06), m.primary);
+  rearPad.position.set(0, 0.02, -0.28);
+  visorGroup.add(rearPad);
+
+  const topStrap = new THREE.Mesh(new THREE.BoxGeometry(0.065, 0.028, 0.32), m.primary);
+  topStrap.position.set(0, 0.125, -0.12);
   visorGroup.add(topStrap);
 
-  // Translucent Bayer-dithered 3D holographic POV cone projected above/in front on activation
-  const holoCone = new THREE.Mesh(new THREE.ConeGeometry(0.38, 0.62, 4, 1, true), m.holo);
-  holoCone.rotation.x = Math.PI;
-  holoCone.rotation.y = Math.PI / 4;
-  holoCone.position.set(0, 0.44, 0.06);
-  holoCone.visible = false;
-  visorGroup.add(holoCone);
-
+  // Crisp glowing floating holographic UI lines (no dark cone!)
   const holoBars: THREE.Mesh[] = [];
-  for (let i = 0; i < 3; i++) {
-    const bar = new THREE.Mesh(new THREE.BoxGeometry(0.26 - i * 0.05, 0.025, 0.02), m.emissive);
-    bar.position.set(0, 0.34 + i * 0.11, 0.08);
+  for (let i = 0; i < 4; i++) {
+    const bar = new THREE.Mesh(new THREE.BoxGeometry(0.30 - (i % 2) * 0.08, 0.026, 0.02), m.emissive);
+    bar.position.set(0, 0.24 + i * 0.095, 0.10);
     bar.visible = false;
     holoBars.push(bar);
     visorGroup.add(bar);
   }
 
-  // Twin ergonomic 6-DoF teleop tracking-ring controllers (left & right)
+  // Twin unmistakable 6-DoF VR Tracking-Ring Controllers flanking left & right on angled stands!
   const controllers: THREE.Group[] = [];
   for (const side of [-1, 1]) {
     const ctrl = new THREE.Group();
-    ctrl.position.set(side * 0.29, 0.20, 0.08);
+    ctrl.position.set(side * 0.34, 0.24, 0.10);
 
-    const gripHandle = new THREE.Mesh(new THREE.CylinderGeometry(0.026, 0.032, 0.18, 8), m.dark);
-    gripHandle.rotation.x = 0.35;
+    const gripHandle = new THREE.Mesh(new THREE.CylinderGeometry(0.032, 0.038, 0.22, 8), m.dark);
+    gripHandle.rotation.x = 0.38;
     ctrl.add(gripHandle);
 
-    const ring = new THREE.Mesh(new THREE.TorusGeometry(0.075, 0.018, 8, 16), m.light);
-    ring.position.set(0, 0.09, 0.03);
-    ring.rotation.x = 0.65;
+    const thumbPad = new THREE.Mesh(new THREE.CylinderGeometry(0.048, 0.042, 0.04, 8), m.primary);
+    thumbPad.position.set(0, 0.095, 0.035);
+    thumbPad.rotation.x = 0.38;
+    ctrl.add(thumbPad);
+
+    // Iconic wide bright-gold VR tracking halo ring!
+    const ring = new THREE.Mesh(new THREE.TorusGeometry(0.095, 0.022, 8, 18), m.light);
+    ring.position.set(0, 0.14, 0.05);
+    ring.rotation.x = 0.72;
     ctrl.add(ring);
 
-    const ledDot = new THREE.Mesh(new THREE.BoxGeometry(0.03, 0.03, 0.03), m.emissive);
-    ledDot.position.set(0, 0.08, 0.07);
+    const ledDot = new THREE.Mesh(new THREE.BoxGeometry(0.036, 0.036, 0.036), m.emissive);
+    ledDot.position.set(0, 0.11, 0.085);
     ctrl.add(ledDot);
 
     dockGroup.add(ctrl);
@@ -1025,7 +1128,6 @@ export function createVrRig(baseMats: PaletteMaterials): AnimatedHardware {
   }
 
   enableShadows(root, true, true);
-  holoCone.castShadow = false;
   holoBars.forEach(b => { b.castShadow = false; });
 
   const setHover = createHoverHelper(root);
@@ -1039,26 +1141,21 @@ export function createVrRig(baseMats: PaletteMaterials): AnimatedHardware {
       const hoverLift = hovered && active < 0.05 ? 0.05 : 0;
 
       // Levitate VR visor & tilt teleop controllers into active operator grip
-      visorGroup.position.y = 0.34 + active * 0.24 + hoverLift + (active > 0.1 ? Math.sin(t * 2.8) * 0.025 : 0);
+      visorGroup.position.y = 0.44 + active * 0.22 + hoverLift + (active > 0.1 ? Math.sin(t * 2.8) * 0.025 : 0);
       visorGroup.rotation.x = -active * 0.12;
 
       controllers.forEach((ctrl, idx) => {
         const side = idx === 0 ? -1 : 1;
-        ctrl.position.y = 0.20 + active * 0.16 + hoverLift * 0.8 + (active > 0.1 ? Math.sin(t * 3.1 + idx) * 0.02 : 0);
+        ctrl.position.y = 0.24 + active * 0.16 + hoverLift * 0.8 + (active > 0.1 ? Math.sin(t * 3.1 + idx) * 0.02 : 0);
         ctrl.rotation.z = side * (-0.18 + active * 0.34);
         ctrl.rotation.x = -active * 0.32;
       });
 
       const showHolo = active > 0.2;
-      holoCone.visible = showHolo;
-      if (showHolo) {
-        holoCone.scale.set(active, active, active);
-        holoCone.rotation.y = Math.PI / 4 + t * 0.6;
-      }
       holoBars.forEach((bar, i) => {
         bar.visible = showHolo;
         if (showHolo) {
-          bar.position.y = 0.28 + ((t * 0.28 + i * 0.33) % 1) * 0.38;
+          bar.position.y = 0.22 + ((t * 0.28 + i * 0.25) % 1) * 0.40;
         }
       });
     },

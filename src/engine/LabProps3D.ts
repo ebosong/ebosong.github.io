@@ -60,57 +60,84 @@ function createHoverSetter(root: THREE.Group): (hovered: boolean) => void {
   };
 }
 
-/** 1. Micro Quadrotor Drone on Gold 'H' Pad (Click -> flies across the ENTIRE lab to escort & orbit above iEbo!) */
+/** 1. Ducted Cinewhoop Quadrotor Drone on Gold 'H' Pad (No black cone! 9-mode 2nd-order PD flight controller!) */
 function createDroneProp(base: PaletteMaterials): AnimatedLabProp {
   const m = cloneMats(base);
   const root = new THREE.Group();
 
-  const pad = new THREE.Mesh(new THREE.BoxGeometry(0.68, 0.05, 0.68), m.mid);
+  // Crisp helipad slab + glowing 'H' inlay + corner markers
+  const pad = new THREE.Mesh(new THREE.BoxGeometry(0.74, 0.05, 0.74), m.dark);
   pad.position.y = 0.025;
-  root.add(pad);
+  const padBorder = new THREE.Mesh(new THREE.BoxGeometry(0.78, 0.035, 0.78), m.mid);
+  padBorder.position.y = 0.018;
+  root.add(padBorder, pad);
 
-  const hBarGeo = new THREE.BoxGeometry(0.05, 0.02, 0.34);
+  const hBarGeo = new THREE.BoxGeometry(0.055, 0.02, 0.36);
   const hLeft = new THREE.Mesh(hBarGeo, m.emissive);
-  hLeft.position.set(-0.11, 0.052, 0);
+  hLeft.position.set(-0.115, 0.052, 0);
   const hRight = new THREE.Mesh(hBarGeo, m.emissive);
-  hRight.position.set(0.11, 0.052, 0);
-  const hCross = new THREE.Mesh(new THREE.BoxGeometry(0.24, 0.02, 0.05), m.emissive);
+  hRight.position.set(0.115, 0.052, 0);
+  const hCross = new THREE.Mesh(new THREE.BoxGeometry(0.25, 0.02, 0.055), m.emissive);
   hCross.position.set(0, 0.052, 0);
   root.add(hLeft, hRight, hCross);
 
+  // Unmistakable quadrotor body: sleek top shell, landing skids, gimbal camera, front headlights & 4 ducted prop guards!
   const drone = new THREE.Group();
   drone.position.y = 0.14;
   root.add(drone);
 
-  const core = new THREE.Mesh(new THREE.BoxGeometry(0.22, 0.09, 0.22), m.light);
-  drone.add(core);
+  const core = new THREE.Mesh(new THREE.BoxGeometry(0.28, 0.095, 0.18), m.light);
+  const canopy = new THREE.Mesh(new THREE.BoxGeometry(0.22, 0.045, 0.14), m.primary);
+  canopy.position.y = 0.065;
+  drone.add(core, canopy);
 
-  const eye = new THREE.Mesh(new THREE.BoxGeometry(0.06, 0.04, 0.04), m.emissive);
-  eye.position.set(0.11, 0, 0);
-  drone.add(eye);
+  // Underslung optical gimbal camera + front dual navigation headlights (+X nose)
+  const gimbal = new THREE.Mesh(new THREE.BoxGeometry(0.08, 0.065, 0.08), m.dark);
+  gimbal.position.set(0.12, -0.055, 0);
+  const gimbalLens = new THREE.Mesh(new THREE.BoxGeometry(0.03, 0.035, 0.045), m.emissive);
+  gimbalLens.position.set(0.165, -0.055, 0);
+  drone.add(gimbal, gimbalLens);
+
+  for (const lz of [-0.06, 0.06]) {
+    const headlight = new THREE.Mesh(new THREE.BoxGeometry(0.03, 0.028, 0.035), m.emissive);
+    headlight.position.set(0.145, 0.015, lz);
+    drone.add(headlight);
+  }
+
+  // Dual twin landing skids underneath so drone stands unmistakably like a real UAV!
+  for (const sz of [-0.11, 0.11]) {
+    const skid = new THREE.Mesh(new THREE.BoxGeometry(0.30, 0.022, 0.024), m.mid);
+    skid.position.set(0, -0.085, sz);
+    const strutF = new THREE.Mesh(new THREE.BoxGeometry(0.022, 0.06, 0.022), m.dark);
+    strutF.position.set(0.08, -0.055, sz);
+    const strutR = new THREE.Mesh(new THREE.BoxGeometry(0.022, 0.06, 0.022), m.dark);
+    strutR.position.set(-0.08, -0.055, sz);
+    drone.add(skid, strutF, strutR);
+  }
 
   const rotors: THREE.Mesh[] = [];
-  for (const [ax, az] of [[0.20, 0.20], [0.20, -0.20], [-0.20, 0.20], [-0.20, -0.20]]) {
-    const arm = new THREE.Mesh(new THREE.BoxGeometry(0.28, 0.035, 0.045), m.primary);
+  const guardGeo = new THREE.TorusGeometry(0.135, 0.018, 6, 12);
+  for (const [ax, az] of [[0.23, 0.22], [0.23, -0.22], [-0.23, 0.22], [-0.23, -0.22]]) {
+    const arm = new THREE.Mesh(new THREE.BoxGeometry(0.32, 0.035, 0.045), m.primary);
     arm.position.set(ax * 0.5, 0, az * 0.5);
     arm.rotation.y = Math.atan2(az, ax);
     drone.add(arm);
 
-    const motor = new THREE.Mesh(new THREE.BoxGeometry(0.065, 0.08, 0.065), m.dark);
+    const motor = new THREE.Mesh(new THREE.CylinderGeometry(0.038, 0.042, 0.075, 8), m.dark);
     motor.position.set(ax, 0.02, az);
     drone.add(motor);
 
+    // Iconic octagonal prop duct ring around each rotor!
+    const guard = new THREE.Mesh(guardGeo, m.mid);
+    guard.rotation.x = Math.PI / 2;
+    guard.position.set(ax, 0.045, az);
+    drone.add(guard);
+
     const blade = new THREE.Mesh(new THREE.BoxGeometry(0.22, 0.015, 0.035), m.emissive);
-    blade.position.set(ax, 0.07, az);
+    blade.position.set(ax, 0.065, az);
     rotors.push(blade);
     drone.add(blade);
   }
-
-  // Gimbal camera footprint cone (only while actively tracking iEbo)
-  const scanCone = new THREE.Mesh(new THREE.ConeGeometry(0.34, 0.86, 4, 1, true), m.holo);
-  scanCone.position.y = -0.46;
-  scanCone.visible = false;
-  drone.add(scanCone);
 
   // Ground-effect rotor downwash ring under the drone during low-altitude takeoff / landing
   const downwash = new THREE.Mesh(new THREE.RingGeometry(0.28, 0.32, 20), m.emissive);
@@ -120,15 +147,14 @@ function createDroneProp(base: PaletteMaterials): AnimatedLabProp {
   root.add(downwash);
 
   enableShadows(root);
-  scanCone.castShadow = false;
   downwash.castShadow = false;
   const setHover = createHoverSetter(root);
 
   // Realistic 9-mode quadrotor flight controller + 2nd-order PD dynamics with thrust-vector banking
   type FlightMode = 'landed' | 'spoolup' | 'liftoff' | 'tracking' | 'rth_climb' | 'rth_cruise' | 'rth_hover' | 'descend' | 'spooldown';
-  const PAD_Y = 0.14;
+  const PAD_Y = 0.145;
   const CRUISE_Y = 1.22;
-  const G_TILT = 0.14; // rad of body tilt per unit horizontal accel (thrust leans into acceleration, flares to brake)
+  const G_TILT = 0.14;
   let mode: FlightMode = 'landed';
   let modeT = 0;
   const pos = new THREE.Vector3(0, PAD_Y, 0);
@@ -157,7 +183,6 @@ function createDroneProp(base: PaletteMaterials): AnimatedLabProp {
       lastTime = ctx.time;
       modeT += dt;
 
-      // Operator command transitions
       if (ctx.toggled) {
         if (mode === 'landed' || mode === 'spooldown') setMode('spoolup');
         else if (mode === 'rth_climb' || mode === 'rth_cruise' || mode === 'rth_hover' || mode === 'descend') {
@@ -170,7 +195,6 @@ function createDroneProp(base: PaletteMaterials): AnimatedLabProp {
         setMode('rth_climb');
       }
 
-      // Smooth low-pass-filtered Follow-Me chase point trailing behind & slightly offset from iEbo
       const dogX = (ctx.dogX - ctx.gridX) / 1.06;
       const dogZ = (ctx.dogZ - ctx.gridZ) / 1.06;
       const fwdX = Math.cos(ctx.dogYaw);
@@ -194,13 +218,11 @@ function createDroneProp(base: PaletteMaterials): AnimatedLabProp {
           rotorTarget = 0;
           break;
         case 'spoolup':
-          // Arm & spool up motors firmly on the H-pad before lifting off!
           airborne = false;
           rotorTarget = 25;
           if (modeT > 0.7) setMode('liftoff');
           break;
         case 'liftoff':
-          // Pure vertical liftoff holding x=0, z=0 over the pad!
           target.set(0, 0.96, 0);
           vmaxH = 0.08;
           if (pos.y > 0.88) {
@@ -212,22 +234,18 @@ function createDroneProp(base: PaletteMaterials): AnimatedLabProp {
           target.copy(follow);
           break;
         case 'rth_climb':
-          // First brake horizontal velocity & reach safe RTH cruise altitude before turning home!
           target.set(pos.x, CRUISE_Y, pos.z);
           if (Math.hypot(vel.x, vel.z) < 0.14 && pos.y > CRUISE_Y - 0.07) setMode('rth_cruise');
           break;
         case 'rth_cruise':
-          // Constant-altitude straight cruise home directly over the H-pad
           target.set(0, CRUISE_Y, 0);
           if (Math.hypot(pos.x, pos.z) < 0.05 && Math.hypot(vel.x, vel.z) < 0.08) setMode('rth_hover');
           break;
         case 'rth_hover':
-          // Stabilize cleanly over the H-pad center & align heading before descending
           target.set(0, CRUISE_Y, 0);
           if (modeT > 0.65 && Math.abs(wrap(yaw)) < 0.06) setMode('descend');
           break;
         case 'descend': {
-          // Pure vertical descent tapering smoothly into ground-effect soft touchdown
           target.set(0, PAD_Y, 0);
           const agl = pos.y - PAD_Y;
           vmaxDown = clamp(0.11 + agl * 0.45, 0.10, 0.48);
@@ -240,7 +258,6 @@ function createDroneProp(base: PaletteMaterials): AnimatedLabProp {
           break;
         }
         case 'spooldown':
-          // Motors smoothly coast down to full stop on the H-pad!
           airborne = false;
           rotorTarget = 0;
           if (modeT > 1.15) setMode('landed');
@@ -248,7 +265,6 @@ function createDroneProp(base: PaletteMaterials): AnimatedLabProp {
       }
 
       if (airborne) {
-        // 2nd-order PD position controller -> saturated acceleration (natural accel + flare braking!)
         const kp = 2.2;
         const kd = 2.65;
         acc.set(
@@ -274,7 +290,6 @@ function createDroneProp(base: PaletteMaterials): AnimatedLabProp {
         pos.set(0, PAD_Y, 0);
       }
 
-      // Yaw control: track iEbo during escort, nose into flight vector during RTH cruise, align 0° on landing
       let yawTarget = yaw;
       let yawRate = 1.8;
       if (mode === 'tracking') {
@@ -288,7 +303,6 @@ function createDroneProp(base: PaletteMaterials): AnimatedLabProp {
       const dyaw = wrap(yawTarget - yaw);
       yaw = wrap(yaw + clamp(dyaw, -yawRate * dt, yawRate * dt));
 
-      // Body-frame thrust-vector pitch & roll: nose tilts forward on accel, flares up on brake, banks into turns!
       const cy = Math.cos(yaw);
       const sy = Math.sin(yaw);
       const aFwd = acc.x * cy - acc.z * sy;
@@ -299,7 +313,6 @@ function createDroneProp(base: PaletteMaterials): AnimatedLabProp {
       pitch += (pitchT - pitch) * kAtt;
       roll += (rollT - roll) * kAtt;
 
-      // Subtle micro hover turbulence only when well clear of the ground
       const agl = pos.y - PAD_Y;
       const jitter = airborne && agl > 0.22 ? 1 : 0;
       drone.position.set(
@@ -309,16 +322,11 @@ function createDroneProp(base: PaletteMaterials): AnimatedLabProp {
       );
       drone.rotation.set(roll, yaw, pitch);
 
-      scanCone.visible = mode === 'tracking' && agl > 0.55;
-      if (scanCone.visible) scanCone.rotation.y = t * 1.4;
-
-      // Realistic rotor spool-up / spool-down inertia (completely stops when landed!)
       rotor += (rotorTarget - rotor) * Math.min(1, dt * (rotorTarget > rotor ? 2.8 : 1.8));
       if (rotor < 0.05) rotor = 0;
       rotorAngle += rotor * dt;
       rotors.forEach((r, i) => { r.rotation.y = rotorAngle * (i % 2 === 0 ? 1 : -1); });
 
-      // Ground-effect downwash ring while low with spinning rotors
       downwash.visible = rotor > 10 && agl < 0.62;
       if (downwash.visible) {
         const strength = 1 - agl / 0.62;
@@ -330,64 +338,77 @@ function createDroneProp(base: PaletteMaterials): AnimatedLabProp {
   };
 }
 
-/** 2. Spare Parts Rack & Rock-Paper-Scissors 5-Finger Dexterous Hand (Click -> 3-count shake & throws RPS!) */
+/** 2. Sculptural 5-Finger Articulated Dexterous Robotic Hand on Exhibition Pedestal (Faces viewer directly for RPS!) */
 function createShelfProp(base: PaletteMaterials): AnimatedLabProp {
   const m = cloneMats(base);
   const root = new THREE.Group();
 
-  for (const px of [-0.30, 0.30]) {
-    for (const pz of [-0.18, 0.18]) {
-      const post = new THREE.Mesh(new THREE.BoxGeometry(0.045, 0.68, 0.045), m.mid);
-      post.position.set(px, 0.34, pz);
-      root.add(post);
-    }
-  }
-  const lowShelf = new THREE.Mesh(new THREE.BoxGeometry(0.64, 0.04, 0.40), m.primary);
-  lowShelf.position.y = 0.24;
-  const topShelf = new THREE.Mesh(new THREE.BoxGeometry(0.64, 0.04, 0.40), m.primary);
-  topShelf.position.y = 0.64;
-  root.add(lowShelf, topShelf);
+  // Rotate cleanly toward isometric camera (+Math.PI / 4) so ALL 5 fingers & palm read instantly!
+  const display = new THREE.Group();
+  display.rotation.y = Math.PI / 4;
+  root.add(display);
 
-  for (const bx of [-0.14, 0.14]) {
-    const bat = new THREE.Mesh(new THREE.BoxGeometry(0.18, 0.12, 0.20), m.light);
-    bat.position.set(bx, 0.32, 0);
-    root.add(bat);
-  }
+  // Clean machined museum pedestal + servo forearm cuff
+  const pedBase = new THREE.Mesh(new THREE.CylinderGeometry(0.32, 0.38, 0.14, 8), m.mid);
+  pedBase.position.y = 0.07;
+  const pedTop = new THREE.Mesh(new THREE.CylinderGeometry(0.28, 0.30, 0.05, 8), m.light);
+  pedTop.position.y = 0.16;
+  const forearm = new THREE.Mesh(new THREE.CylinderGeometry(0.13, 0.16, 0.24, 8), m.primary);
+  forearm.position.y = 0.29;
+  const servoBand = new THREE.Mesh(new THREE.CylinderGeometry(0.145, 0.145, 0.05, 8), m.dark);
+  servoBand.position.y = 0.35;
+  display.add(pedBase, pedTop, forearm, servoBand);
 
+  // Bold 1.55x larger 5-finger Shadow/Optimus Dexterous Hand!
   const handPivot = new THREE.Group();
-  handPivot.position.set(0, 0.68, 0);
-  root.add(handPivot);
+  handPivot.position.set(0, 0.42, 0);
+  display.add(handPivot);
 
-  const wrist = new THREE.Mesh(new THREE.BoxGeometry(0.11, 0.08, 0.09), m.dark);
+  const wrist = new THREE.Mesh(new THREE.BoxGeometry(0.18, 0.09, 0.12), m.dark);
   wrist.position.y = 0.04;
-  const palm = new THREE.Mesh(new THREE.BoxGeometry(0.22, 0.17, 0.08), m.light);
-  palm.position.y = 0.16;
-  handPivot.add(wrist, palm);
+  const palm = new THREE.Mesh(new THREE.BoxGeometry(0.34, 0.26, 0.11), m.light);
+  palm.position.y = 0.21;
+  const palmCore = new THREE.Mesh(new THREE.BoxGeometry(0.20, 0.14, 0.125), m.primary);
+  palmCore.position.y = 0.21;
+  handPivot.add(wrist, palm, palmCore);
 
+  // 4 distinct jointed fingers (index, middle, ring, pinky) with dark knuckle joints & glowing tactile fingertips!
   const fingers: THREE.Group[] = [];
+  const fingerLens = [0.22, 0.26, 0.24, 0.19];
   for (let f = 0; f < 4; f++) {
     const fp = new THREE.Group();
-    fp.position.set(-0.075 + f * 0.05, 0.24, 0);
-    const len = 0.15 + (f === 1 || f === 2 ? 0.03 : 0);
-    const seg = new THREE.Mesh(new THREE.BoxGeometry(0.038, len, 0.042), m.primary);
-    seg.position.y = len / 2;
-    const tip = new THREE.Mesh(new THREE.BoxGeometry(0.038, 0.032, 0.042), m.emissive);
-    tip.position.y = len + 0.016;
-    fp.add(seg, tip);
+    fp.position.set(-0.125 + f * 0.083, 0.34, 0);
+    const knuckle = new THREE.Mesh(new THREE.BoxGeometry(0.058, 0.045, 0.068), m.dark);
+    fp.add(knuckle);
+
+    const len = fingerLens[f];
+    const seg1 = new THREE.Mesh(new THREE.BoxGeometry(0.054, len * 0.52, 0.058), m.primary);
+    seg1.position.y = len * 0.28;
+    const midJoint = new THREE.Mesh(new THREE.BoxGeometry(0.056, 0.038, 0.064), m.dark);
+    midJoint.position.y = len * 0.56;
+    const seg2 = new THREE.Mesh(new THREE.BoxGeometry(0.050, len * 0.38, 0.054), m.light);
+    seg2.position.y = len * 0.77;
+    const tip = new THREE.Mesh(new THREE.BoxGeometry(0.050, 0.042, 0.056), m.emissive);
+    tip.position.y = len + 0.01;
+    fp.add(seg1, midJoint, seg2, tip);
     handPivot.add(fp);
     fingers.push(fp);
   }
 
+  // Clear opposable thumb sticking out prominently on the right side!
   const thumbPivot = new THREE.Group();
-  thumbPivot.position.set(0.11, 0.15, 0.02);
-  const thumb = new THREE.Mesh(new THREE.BoxGeometry(0.10, 0.042, 0.042), m.primary);
-  thumb.position.set(0.045, 0.01, 0);
-  thumbPivot.add(thumb);
+  thumbPivot.position.set(0.17, 0.17, 0.02);
+  const thumbJoint = new THREE.Mesh(new THREE.BoxGeometry(0.06, 0.06, 0.065), m.dark);
+  const thumbSeg = new THREE.Mesh(new THREE.BoxGeometry(0.15, 0.062, 0.062), m.primary);
+  thumbSeg.position.set(0.085, 0.02, 0);
+  const thumbTip = new THREE.Mesh(new THREE.BoxGeometry(0.05, 0.058, 0.06), m.emissive);
+  thumbTip.position.set(0.175, 0.03, 0);
+  thumbPivot.add(thumbJoint, thumbSeg, thumbTip);
   handPivot.add(thumbPivot);
 
-  const halo = new THREE.Mesh(new THREE.RingGeometry(0.22, 0.27, 16), m.emissive);
+  const halo = new THREE.Mesh(new THREE.RingGeometry(0.32, 0.38, 16), m.emissive);
   halo.rotation.x = -Math.PI / 2;
-  halo.position.y = 0.67;
+  halo.position.y = 0.20;
   halo.visible = false;
   root.add(halo);
 
@@ -396,9 +417,9 @@ function createShelfProp(base: PaletteMaterials): AnimatedLabProp {
   const setHover = createHoverSetter(root);
 
   const curlMap = [
-    [1.6, 1.6, 1.6, 1.6], // Rock ✊
-    [0.0, 0.0, 0.0, 0.0], // Paper ✋
-    [0.0, 0.0, 1.6, 1.6], // Scissors ✌
+    [1.65, 1.65, 1.65, 1.65], // Rock ✊
+    [0.0, 0.0, 0.0, 0.0],     // Paper ✋
+    [0.0, 0.0, 1.65, 1.65],   // Scissors ✌
   ];
 
   return {
@@ -408,73 +429,102 @@ function createShelfProp(base: PaletteMaterials): AnimatedLabProp {
       setHover(ctx.hovered);
       const t = ctx.time * 0.001;
       const shaking = ctx.activeFrac > 0 && ctx.activeFrac < 0.45;
-      const poseIdx = shaking ? 0 : ctx.stage % 3;
+      // Default idle shows Open Hand (Paper = 1) so all 5 fingers are clearly displayed from the start!
+      const poseIdx = shaking ? 0 : ctx.clickCount === 0 ? 1 : ctx.stage % 3;
       const curls = curlMap[poseIdx];
       fingers.forEach((fp, i) => {
         fp.rotation.x = lerp(fp.rotation.x, curls[i], 0.25);
-        fp.rotation.z = poseIdx === 2 ? (i === 0 ? 0.22 : i === 1 ? -0.22 : 0) : poseIdx === 1 ? (1.5 - i) * 0.07 : 0;
+        fp.rotation.z = poseIdx === 2 ? (i === 0 ? 0.24 : i === 1 ? -0.24 : 0) : poseIdx === 1 ? (1.5 - i) * 0.08 : 0;
       });
-      thumbPivot.rotation.z = lerp(thumbPivot.rotation.z, poseIdx === 0 ? -0.58 : 0.35, 0.25);
+      thumbPivot.rotation.z = lerp(thumbPivot.rotation.z, poseIdx === 0 ? -0.62 : 0.42, 0.25);
 
       if (shaking) {
-        handPivot.position.y = 0.68 + Math.abs(Math.sin(ctx.activeFrac * Math.PI * 6.5)) * 0.14;
-        handPivot.rotation.z = Math.sin(ctx.activeFrac * Math.PI * 6.5) * 0.22;
+        handPivot.position.y = 0.42 + Math.abs(Math.sin(ctx.activeFrac * Math.PI * 6.5)) * 0.14;
+        handPivot.rotation.z = Math.sin(ctx.activeFrac * Math.PI * 6.5) * 0.20;
       } else {
-        handPivot.position.y = lerp(handPivot.position.y, 0.68, 0.2);
-        handPivot.rotation.z = ctx.hovered ? Math.sin(t * 6) * 0.14 : Math.sin(t * 1.4) * 0.04;
+        handPivot.position.y = lerp(handPivot.position.y, 0.42, 0.2);
+        handPivot.rotation.z = ctx.hovered ? Math.sin(t * 6) * 0.12 : Math.sin(t * 1.4) * 0.04;
       }
       halo.visible = ctx.activeFrac >= 0.45 && ctx.activeFrac < 0.92;
-      if (halo.visible) halo.scale.setScalar(1 + (ctx.activeFrac - 0.45) * 1.6);
+      if (halo.visible) halo.scale.setScalar(1 + (ctx.activeFrac - 0.45) * 1.5);
     },
   };
 }
 
-/** 3. iEbo Wireless Charging Dock (Synced LED bars + floating golden lightning hologram while charging!) */
+/** 3. Unmistakable EV / Robot Wireless Charging Station (Inductive bolt mat + LED kiosk + brass contact prongs!) */
 function createChargerProp(base: PaletteMaterials): AnimatedLabProp {
   const m = cloneMats(base);
   const root = new THREE.Group();
 
-  const pad = new THREE.Mesh(new THREE.BoxGeometry(0.68, 0.05, 0.66), m.mid);
-  pad.position.set(0, 0.025, 0.14);
-  root.add(pad);
+  // Wide chamfered inductive charging floor mat with glowing inlaid lightning bolt emblem!
+  const padFrame = new THREE.Mesh(new THREE.BoxGeometry(0.84, 0.04, 0.78), m.primary);
+  padFrame.position.set(0, 0.02, 0.16);
+  const padInner = new THREE.Mesh(new THREE.BoxGeometry(0.74, 0.048, 0.68), m.dark);
+  padInner.position.set(0, 0.025, 0.16);
+  root.add(padFrame, padInner);
 
-  const pylon = new THREE.Mesh(new THREE.BoxGeometry(0.36, 0.60, 0.18), m.primary);
-  pylon.position.set(0, 0.30, -0.22);
-  root.add(pylon);
+  // Inlaid glowing lightning emblem right on the floor pad
+  const padBoltA = new THREE.Mesh(new THREE.BoxGeometry(0.07, 0.015, 0.18), m.emissive);
+  padBoltA.position.set(0.03, 0.052, 0.10);
+  padBoltA.rotation.y = 0.35;
+  const padBoltB = new THREE.Mesh(new THREE.BoxGeometry(0.07, 0.015, 0.18), m.emissive);
+  padBoltB.position.set(-0.03, 0.052, 0.22);
+  padBoltB.rotation.y = 0.35;
+  root.add(padBoltA, padBoltB);
 
-  const cap = new THREE.Mesh(new THREE.BoxGeometry(0.38, 0.05, 0.20), m.light);
-  cap.position.set(0, 0.62, -0.22);
-  root.add(cap);
+  // Sleek EV-style charging kiosk tower at back edge (-Z) with hooded crown & recessed dark LED screen!
+  const pylonBase = new THREE.Mesh(new THREE.BoxGeometry(0.48, 0.12, 0.26), m.mid);
+  pylonBase.position.set(0, 0.08, -0.22);
+  const pylon = new THREE.Mesh(new THREE.BoxGeometry(0.42, 0.66, 0.20), m.primary);
+  pylon.position.set(0, 0.44, -0.23);
+  const screenRecess = new THREE.Mesh(new THREE.BoxGeometry(0.32, 0.42, 0.04), m.dark);
+  screenRecess.position.set(0, 0.46, -0.125);
+  const hood = new THREE.Mesh(new THREE.BoxGeometry(0.46, 0.07, 0.28), m.light);
+  hood.position.set(0, 0.78, -0.20);
+  const topBeacon = new THREE.Mesh(new THREE.BoxGeometry(0.26, 0.04, 0.08), m.emissive);
+  topBeacon.position.set(0, 0.83, -0.16);
+  root.add(pylonBase, pylon, screenRecess, hood, topBeacon);
 
+  // Twin brass docking contact prongs protruding at lower front of kiosk (classic robot-dock silhouette!)
+  for (const px of [-0.11, 0.11]) {
+    const prong = new THREE.Mesh(new THREE.BoxGeometry(0.05, 0.05, 0.10), m.light);
+    prong.position.set(px, 0.15, -0.09);
+    const tip = new THREE.Mesh(new THREE.BoxGeometry(0.04, 0.04, 0.03), m.emissive);
+    tip.position.set(px, 0.15, -0.03);
+    root.add(prong, tip);
+  }
+
+  // 4-bar glowing LED battery charge meter inside the dark front screen
   const bars: THREE.Mesh[] = [];
   for (let i = 0; i < 4; i++) {
-    const bar = new THREE.Mesh(new THREE.BoxGeometry(0.22, 0.05, 0.03), m.emissive);
-    bar.position.set(0, 0.16 + i * 0.105, -0.12);
+    const bar = new THREE.Mesh(new THREE.BoxGeometry(0.24, 0.055, 0.025), m.emissive);
+    bar.position.set(0, 0.31 + i * 0.092, -0.105);
     bars.push(bar);
     root.add(bar);
   }
 
+  // Floating rotating golden lightning bolt hologram above the kiosk while charging
   const boltGroup = new THREE.Group();
-  boltGroup.position.set(0, 0.88, -0.22);
-  const b1 = new THREE.Mesh(new THREE.BoxGeometry(0.06, 0.14, 0.04), m.emissive);
+  boltGroup.position.set(0, 1.02, -0.20);
+  const b1 = new THREE.Mesh(new THREE.BoxGeometry(0.065, 0.15, 0.04), m.emissive);
   b1.position.set(0.03, 0.06, 0);
   b1.rotation.z = -0.35;
-  const b2 = new THREE.Mesh(new THREE.BoxGeometry(0.06, 0.14, 0.04), m.emissive);
+  const b2 = new THREE.Mesh(new THREE.BoxGeometry(0.065, 0.15, 0.04), m.emissive);
   b2.position.set(-0.03, -0.05, 0);
   b2.rotation.z = -0.35;
   boltGroup.add(b1, b2);
   boltGroup.visible = false;
   root.add(boltGroup);
 
-  const ring = new THREE.Mesh(new THREE.RingGeometry(0.24, 0.30, 16), m.emissive);
+  const ring = new THREE.Mesh(new THREE.RingGeometry(0.26, 0.32, 16), m.emissive);
   ring.rotation.x = -Math.PI / 2;
-  ring.position.set(0, 0.06, 0.18);
+  ring.position.set(0, 0.058, 0.18);
   ring.visible = false;
   root.add(ring);
 
-  const ring2 = new THREE.Mesh(new THREE.RingGeometry(0.18, 0.23, 16), m.emissive);
+  const ring2 = new THREE.Mesh(new THREE.RingGeometry(0.20, 0.25, 16), m.emissive);
   ring2.rotation.x = -Math.PI / 2;
-  ring2.position.set(0, 0.062, 0.18);
+  ring2.position.set(0, 0.06, 0.18);
   ring2.visible = false;
   root.add(ring2);
 
@@ -503,7 +553,7 @@ function createChargerProp(base: PaletteMaterials): AnimatedLabProp {
 
       boltGroup.visible = ctx.dogCharging || ctx.activeFrac > 0;
       if (boltGroup.visible) {
-        boltGroup.position.y = 0.88 + Math.sin(t * 4.5) * 0.06;
+        boltGroup.position.y = 1.02 + Math.sin(t * 4.5) * 0.06;
         boltGroup.rotation.y = t * 2.4;
       }
 
@@ -512,22 +562,21 @@ function createChargerProp(base: PaletteMaterials): AnimatedLabProp {
       ring2.visible = ctx.dogCharging || ctx.activeFrac > 0;
       if (ring.visible) {
         const p1 = (t * (ctx.dogCharging ? 1.4 : 1.8)) % 1;
-        ring.scale.setScalar(1 + p1 * (ctx.dogCharging || ctx.activeFrac > 0 ? 1.55 : 0.45));
+        ring.scale.setScalar(1 + p1 * (ctx.dogCharging || ctx.activeFrac > 0 ? 1.5 : 0.45));
       }
       if (ring2.visible) {
         const p2 = (t * 1.4 + 0.5) % 1;
-        ring2.scale.setScalar(1 + p2 * 1.55);
+        ring2.scale.setScalar(1 + p2 * 1.5);
       }
     },
   };
 }
 
-/** 4. Enclosed CoreXY 3D Printer (Bambu/Voron style with touchscreen, top spool, chamber light & mini iEbo print!) */
+/** 4. Enclosed CoreXY 3D Printer (Bambu/Voron style with visible right-side Filament Spool, touchscreen & mini iEbo print!) */
 function createPrinterProp(base: PaletteMaterials): AnimatedLabProp {
   const m = cloneMats(base);
   const root = new THREE.Group();
 
-  // Solid lower electronics housing + rubber feet
   const feetGeo = new THREE.BoxGeometry(0.10, 0.04, 0.10);
   for (const fx of [-0.26, 0.26]) {
     for (const fz of [-0.24, 0.24]) {
@@ -550,7 +599,7 @@ function createPrinterProp(base: PaletteMaterials): AnimatedLabProp {
   statusDot.position.set(-0.20, 0.15, 0.315);
   root.add(screenBezel, screenGlow, statusDot);
 
-  // Enclosed rear wall & recessed side walls so the printer reads as a chunky industrial CoreXY cabinet!
+  // Enclosed rear wall & recessed side walls so the printer reads as an unmistakable CoreXY cabinet!
   const backWall = new THREE.Mesh(new THREE.BoxGeometry(0.68, 0.62, 0.07), m.mid);
   backWall.position.set(0, 0.55, -0.275);
   const leftWall = new THREE.Mesh(new THREE.BoxGeometry(0.07, 0.62, 0.56), m.primary);
@@ -563,7 +612,7 @@ function createPrinterProp(base: PaletteMaterials): AnimatedLabProp {
   leftFrontTrim.position.set(-0.30, 0.55, 0.27);
   root.add(backWall, leftWall, rightPost, rightBackPost, leftFrontTrim);
 
-  // Solid top lid housing with chamfered bright-gold crown + inner glowing chamber light strip!
+  // Solid top lid housing with chamfered bright-gold crown + inner chamber LED strip
   const topHousing = new THREE.Mesh(new THREE.BoxGeometry(0.70, 0.11, 0.64), m.primary);
   topHousing.position.y = 0.88;
   const topCrown = new THREE.Mesh(new THREE.BoxGeometry(0.64, 0.04, 0.58), m.light);
@@ -572,30 +621,33 @@ function createPrinterProp(base: PaletteMaterials): AnimatedLabProp {
   chamberLight.position.set(0, 0.815, 0.18);
   root.add(topHousing, topCrown, chamberLight);
 
-  // Iconic side-mounted rotating Filament Spool!
-  const spoolMount = new THREE.Mesh(new THREE.BoxGeometry(0.10, 0.07, 0.07), m.dark);
-  spoolMount.position.set(-0.38, 0.64, -0.06);
+  // Iconic rotating Filament Spool mounted prominently on the VISIBLE right (+X) side + arching PTFE guide tube!
+  const spoolMount = new THREE.Mesh(new THREE.BoxGeometry(0.12, 0.06, 0.06), m.dark);
+  spoolMount.position.set(0.38, 0.62, -0.06);
   const spoolGroup = new THREE.Group();
-  spoolGroup.position.set(-0.44, 0.64, -0.06);
-  const flangeA = new THREE.Mesh(new THREE.CylinderGeometry(0.16, 0.16, 0.025, 10), m.dark);
+  spoolGroup.position.set(0.45, 0.62, -0.06);
+  const flangeA = new THREE.Mesh(new THREE.CylinderGeometry(0.18, 0.18, 0.028, 12), m.dark);
   flangeA.rotation.z = Math.PI / 2;
-  flangeA.position.x = -0.05;
-  const flangeB = new THREE.Mesh(new THREE.CylinderGeometry(0.16, 0.16, 0.025, 10), m.dark);
+  flangeA.position.x = -0.055;
+  const flangeB = new THREE.Mesh(new THREE.CylinderGeometry(0.18, 0.18, 0.028, 12), m.dark);
   flangeB.rotation.z = Math.PI / 2;
-  flangeB.position.x = 0.05;
-  const coil = new THREE.Mesh(new THREE.CylinderGeometry(0.135, 0.135, 0.08, 10), m.emissive);
+  flangeB.position.x = 0.055;
+  const coil = new THREE.Mesh(new THREE.CylinderGeometry(0.15, 0.15, 0.09, 12), m.emissive);
   coil.rotation.z = Math.PI / 2;
   spoolGroup.add(flangeA, flangeB, coil);
-  root.add(spoolMount, spoolGroup);
 
-  // Heated magnetic PEI build plate inside the open viewing chamber
+  const ptfeTube = new THREE.Mesh(new THREE.TorusGeometry(0.18, 0.018, 6, 12, Math.PI * 0.72), m.light);
+  ptfeTube.position.set(0.28, 0.88, -0.06);
+  root.add(spoolMount, spoolGroup, ptfeTube);
+
+  // Heated magnetic PEI build plate
   const bed = new THREE.Mesh(new THREE.BoxGeometry(0.46, 0.04, 0.42), m.dark);
   bed.position.set(0.02, 0.26, 0.02);
   const bedGrid = new THREE.Mesh(new THREE.BoxGeometry(0.42, 0.015, 0.38), m.mid);
   bedGrid.position.set(0.02, 0.285, 0.02);
   root.add(bed, bedGrid);
 
-  // Moving CoreXY X-gantry rail & chunky toolhead + glowing nozzle spark
+  // Moving CoreXY gantry rail & chunky toolhead + glowing nozzle
   const gantry = new THREE.Mesh(new THREE.BoxGeometry(0.52, 0.045, 0.06), m.light);
   gantry.position.set(0.02, 0.66, 0);
   const toolhead = new THREE.Group();
@@ -608,7 +660,7 @@ function createPrinterProp(base: PaletteMaterials): AnimatedLabProp {
   toolhead.add(headBox, fanGrill, nozzle);
   root.add(gantry, toolhead);
 
-  // Miniature golden voxel iEbo figurine growing layer-by-layer on the heated bed!
+  // Miniature golden voxel iEbo figurine growing layer-by-layer on the bed!
   const miniDog = new THREE.Group();
   miniDog.position.set(0.02, 0.295, 0.02);
   const mdBody = new THREE.Mesh(new THREE.BoxGeometry(0.24, 0.09, 0.13), m.emissive);
@@ -624,7 +676,6 @@ function createPrinterProp(base: PaletteMaterials): AnimatedLabProp {
   miniDog.scale.y = 0.05;
   root.add(miniDog);
 
-  // Celebratory showcase ring on top roof when 100% done!
   const doneRing = new THREE.Mesh(new THREE.RingGeometry(0.22, 0.28, 16), m.emissive);
   doneRing.rotation.x = -Math.PI / 2;
   doneRing.position.y = 0.99;
@@ -673,26 +724,67 @@ function createPrinterProp(base: PaletteMaterials): AnimatedLabProp {
   };
 }
 
-/** 5. Vicon Motion-Capture Laser Tower (Click -> shoots a REAL 3D golden laser beam locked directly onto iEbo!) */
+/** 5. Vicon Optical Motion-Capture Truss Tower (4-rail aluminum truss + 8-LED IR strobe camera + live laser lock!) */
 function createMocapProp(base: PaletteMaterials): AnimatedLabProp {
   const m = cloneMats(base);
   const root = new THREE.Group();
 
-  const baseBox = new THREE.Mesh(new THREE.BoxGeometry(0.34, 0.08, 0.34), m.mid);
-  baseBox.position.y = 0.04;
-  const mast = new THREE.Mesh(new THREE.BoxGeometry(0.085, 0.96, 0.085), m.primary);
-  mast.position.y = 0.52;
-  root.add(baseBox, mast);
+  // Heavy 4-corner bolted tripod/truss base plate
+  const basePlate = new THREE.Mesh(new THREE.BoxGeometry(0.46, 0.07, 0.46), m.mid);
+  basePlate.position.y = 0.035;
+  root.add(basePlate);
+  for (const bx of [-0.18, 0.18]) {
+    for (const bz of [-0.18, 0.18]) {
+      const foot = new THREE.Mesh(new THREE.BoxGeometry(0.10, 0.09, 0.10), m.dark);
+      foot.position.set(bx, 0.045, bz);
+      root.add(foot);
+    }
+  }
 
+  // Open 4-rail studio aluminum truss tower with horizontal ladder rungs (unmistakable MoCap truss!)
+  for (const tx of [-0.095, 0.095]) {
+    for (const tz of [-0.095, 0.095]) {
+      const rail = new THREE.Mesh(new THREE.BoxGeometry(0.032, 0.90, 0.032), m.primary);
+      rail.position.set(tx, 0.52, tz);
+      root.add(rail);
+    }
+  }
+  for (let i = 0; i < 4; i++) {
+    const ry = 0.24 + i * 0.22;
+    const ringF = new THREE.Mesh(new THREE.BoxGeometry(0.21, 0.025, 0.025), m.mid);
+    ringF.position.set(0, ry, 0.095);
+    const ringB = new THREE.Mesh(new THREE.BoxGeometry(0.21, 0.025, 0.025), m.mid);
+    ringB.position.set(0, ry, -0.095);
+    const ringL = new THREE.Mesh(new THREE.BoxGeometry(0.025, 0.025, 0.21), m.mid);
+    ringL.position.set(-0.095, ry, 0);
+    const ringR = new THREE.Mesh(new THREE.BoxGeometry(0.025, 0.025, 0.21), m.mid);
+    ringR.position.set(0.095, ry, 0);
+    root.add(ringF, ringB, ringL, ringR);
+  }
+
+  // Pan-tilt yoke bracket at top of truss
+  const yoke = new THREE.Mesh(new THREE.BoxGeometry(0.24, 0.06, 0.24), m.dark);
+  yoke.position.y = 0.99;
+  root.add(yoke);
+
+  // Iconic Vicon Vantage / Vero MoCap Camera Head with circular ring of glowing IR strobe LEDs around dark lens!
   const camHead = new THREE.Group();
-  camHead.position.y = 1.02;
-  const body = new THREE.Mesh(new THREE.BoxGeometry(0.20, 0.15, 0.24), m.light);
-  const irRing = new THREE.Mesh(new THREE.BoxGeometry(0.15, 0.11, 0.04), m.emissive);
-  irRing.position.z = 0.12;
-  camHead.add(body, irRing);
+  camHead.position.y = 1.12;
+  const body = new THREE.Mesh(new THREE.BoxGeometry(0.24, 0.19, 0.26), m.light);
+  const lensHood = new THREE.Mesh(new THREE.CylinderGeometry(0.095, 0.105, 0.07, 8), m.dark);
+  lensHood.rotation.x = Math.PI / 2;
+  lensHood.position.z = 0.145;
+  const lensCore = new THREE.Mesh(new THREE.CylinderGeometry(0.055, 0.055, 0.08, 8), m.primary);
+  lensCore.rotation.x = Math.PI / 2;
+  lensCore.position.z = 0.15;
+  const irRing = new THREE.Mesh(new THREE.TorusGeometry(0.082, 0.018, 6, 12), m.emissive);
+  irRing.position.z = 0.182;
+  const antenna = new THREE.Mesh(new THREE.CylinderGeometry(0.012, 0.012, 0.18, 6), m.mid);
+  antenna.position.set(-0.08, 0.15, -0.08);
+  camHead.add(body, lensHood, lensCore, irRing, antenna);
 
   const laserPivot = new THREE.Group();
-  laserPivot.position.set(0, 0, 0.12);
+  laserPivot.position.set(0, 0, 0.16);
   const laserMesh = new THREE.Mesh(new THREE.BoxGeometry(0.024, 0.024, 1), m.emissive);
   laserMesh.position.z = 0.5;
   laserPivot.add(laserMesh);
@@ -720,21 +812,21 @@ function createMocapProp(base: PaletteMaterials): AnimatedLabProp {
         const dx = (ctx.dogX - ctx.gridX) / 1.06;
         const dz = (ctx.dogZ - ctx.gridZ) / 1.06;
         const horizDist = Math.hypot(dx, dz);
-        const dy = 0.45 - 1.02;
+        const dy = 0.45 - 1.12;
         const totalLen = Math.hypot(horizDist, dy);
 
         camHead.rotation.y = Math.atan2(dx, dz);
         irRing.visible = Math.sin(t * 20) > -0.4;
         laserPivot.visible = true;
         laserPivot.rotation.x = Math.atan2(-dy, Math.max(0.05, horizDist));
-        laserPivot.scale.z = Math.max(0.2, totalLen - 0.12);
+        laserPivot.scale.z = Math.max(0.2, totalLen - 0.14);
 
         lockRing.visible = true;
         lockRing.position.set(dx, 0.04, dz);
         lockRing.rotation.z = t * 2.5;
         lockRing.scale.setScalar(1 + Math.sin(t * 6) * 0.12);
       } else {
-        camHead.rotation.y = Math.sin(t * 1.1) * 0.28;
+        camHead.rotation.y = Math.sin(t * 1.1) * 0.30;
         irRing.visible = true;
         laserPivot.visible = false;
         lockRing.visible = false;
@@ -743,7 +835,7 @@ function createMocapProp(base: PaletteMaterials): AnimatedLabProp {
   };
 }
 
-/** 6. Quadruped Locomotion Step-Test Stairs (Substantial 3-step test rig + laser sweep + summons iEbo to climb!) */
+/** 6. Quadruped Locomotion Step-Test Stairs (Substantial 3-step benchmark rig with tread strips, ruler & handrails!) */
 function createStairsProp(base: PaletteMaterials): AnimatedLabProp {
   const m = cloneMats(base);
   const root = new THREE.Group();
@@ -751,27 +843,51 @@ function createStairsProp(base: PaletteMaterials): AnimatedLabProp {
   // Roomy 3-step robotics locomotion staircase proportioned cleanly for iEbo (width 1.36, depth 0.96, height 0.54)
   const s1 = new THREE.Mesh(new THREE.BoxGeometry(1.36, 0.18, 0.96), m.mid);
   s1.position.y = 0.09;
+  const s1Grip = new THREE.Mesh(new THREE.BoxGeometry(0.32, 0.015, 0.86), m.dark);
+  s1Grip.position.set(-0.46, 0.185, 0);
   const s1Trim = new THREE.Mesh(new THREE.BoxGeometry(0.05, 0.03, 0.98), m.light);
   s1Trim.position.set(-0.66, 0.175, 0);
 
   const s2 = new THREE.Mesh(new THREE.BoxGeometry(0.96, 0.18, 0.96), m.primary);
   s2.position.set(0.20, 0.27, 0);
+  const s2Grip = new THREE.Mesh(new THREE.BoxGeometry(0.32, 0.015, 0.86), m.dark);
+  s2Grip.position.set(-0.08, 0.365, 0);
   const s2Trim = new THREE.Mesh(new THREE.BoxGeometry(0.05, 0.03, 0.98), m.light);
   s2Trim.position.set(-0.26, 0.355, 0);
 
   const s3 = new THREE.Mesh(new THREE.BoxGeometry(0.58, 0.18, 0.96), m.light);
   s3.position.set(0.39, 0.45, 0);
+  const s3Grip = new THREE.Mesh(new THREE.BoxGeometry(0.46, 0.015, 0.84), m.dark);
+  s3Grip.position.set(0.41, 0.545, 0);
   const s3Trim = new THREE.Mesh(new THREE.BoxGeometry(0.05, 0.03, 0.98), m.emissive);
   s3Trim.position.set(0.11, 0.535, 0);
 
-  // Subtle industrial side curb rails along the upper landing edges
+  root.add(s1, s1Grip, s1Trim, s2, s2Grip, s2Trim, s3, s3Grip, s3Trim);
+
+  // Classic robotics test-rig tubular side handrails with stanchion posts along both edges (z = ±0.46)
   for (const rz of [-0.46, 0.46]) {
-    const rail = new THREE.Mesh(new THREE.BoxGeometry(0.58, 0.07, 0.05), m.dark);
-    rail.position.set(0.39, 0.575, rz);
-    root.add(rail);
+    const postLow = new THREE.Mesh(new THREE.BoxGeometry(0.04, 0.28, 0.04), m.dark);
+    postLow.position.set(-0.56, 0.30, rz);
+    const postMid = new THREE.Mesh(new THREE.BoxGeometry(0.04, 0.28, 0.04), m.dark);
+    postMid.position.set(-0.14, 0.48, rz);
+    const postTopA = new THREE.Mesh(new THREE.BoxGeometry(0.04, 0.26, 0.04), m.dark);
+    postTopA.position.set(0.16, 0.65, rz);
+    const postTopB = new THREE.Mesh(new THREE.BoxGeometry(0.04, 0.26, 0.04), m.dark);
+    postTopB.position.set(0.64, 0.65, rz);
+    const slopeRail = new THREE.Mesh(new THREE.BoxGeometry(0.84, 0.038, 0.042), m.light);
+    slopeRail.position.set(-0.20, 0.59, rz);
+    slopeRail.rotation.z = 0.42;
+    const topRail = new THREE.Mesh(new THREE.BoxGeometry(0.54, 0.038, 0.042), m.light);
+    topRail.position.set(0.40, 0.77, rz);
+    root.add(postLow, postMid, postTopA, postTopB, slopeRail, topRail);
   }
 
-  root.add(s1, s1Trim, s2, s2Trim, s3, s3Trim);
+  // Elevation calibration ruler notches on the visible front (+Z) cheek wall!
+  for (let i = 0; i < 3; i++) {
+    const tick = new THREE.Mesh(new THREE.BoxGeometry(0.16, 0.025, 0.025), m.emissive);
+    tick.position.set(0.40, 0.14 + i * 0.18, 0.485);
+    root.add(tick);
+  }
 
   const laserBar = new THREE.Mesh(new THREE.BoxGeometry(0.05, 0.035, 1.02), m.emissive);
   laserBar.position.set(-0.60, 0.58, 0);
@@ -780,7 +896,7 @@ function createStairsProp(base: PaletteMaterials): AnimatedLabProp {
 
   const goalCrown = new THREE.Mesh(new THREE.RingGeometry(0.16, 0.22, 16), m.emissive);
   goalCrown.rotation.x = -Math.PI / 2;
-  goalCrown.position.set(0.40, 0.555, 0);
+  goalCrown.position.set(0.40, 0.56, 0);
   goalCrown.visible = false;
   root.add(goalCrown);
 
@@ -795,7 +911,6 @@ function createStairsProp(base: PaletteMaterials): AnimatedLabProp {
     update(ctx) {
       setHover(ctx.hovered);
       const t = ctx.time * 0.001;
-      // Laser scan sweeps ONLY during the brief click pulse; goal crown shows ONLY while iEbo is actively climbing or hovered!
       laserBar.visible = ctx.activeFrac > 0;
       goalCrown.visible = ctx.toggled || ctx.hovered;
       if (goalCrown.visible) goalCrown.scale.setScalar(1 + Math.sin(t * 5) * 0.14);
