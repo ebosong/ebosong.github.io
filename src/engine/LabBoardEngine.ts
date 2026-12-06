@@ -54,7 +54,8 @@ interface LabelBox {
 type ActiveGesture =
   | { type: 'hold_scan'; entity: 'about'; start: number; progress: number; lastTickStep: number }
   | { type: 'pull_blade'; entity: 'publications'; startX: number; startY: number; progress: number; lastTickStep: number }
-  | { type: 'lift_arm'; entity: 'projects'; startX: number; startY: number; progress: number; lastTickStep: number };
+  | { type: 'lift_arm'; entity: 'projects'; startX: number; startY: number; progress: number; lastTickStep: number }
+  | { type: 'turn_page'; entity: 'notes'; startX: number; startY: number; progress: number; lastTickStep: number };
 
 const ENTITY_TO_HW: Record<EntityId, Exclude<HardwareId, 'dog'>> = {
   about: 'sensor',
@@ -77,6 +78,7 @@ function isEntity(t: HitTarget): t is EntityId {
 const HOLD_MS = 650;
 const PULL_BLADE_PX = 52;
 const LIFT_ARM_PX = 50;
+const TURN_PAGE_PX = 52;
 const DOUBLE_CLICK_MS = 400;
 const FLAG_TAP_DECAY_MS = 2200;
 const PROP_ANIM_MS = 1450;
@@ -332,11 +334,11 @@ export class LabBoardEngine {
 
   private focusCamera(id: EntityId): void {
     const center = CENTERS[id];
-    // Give the tall Humanoid robot ('about') extra top headroom so its helmet sits well below the return bar!
+    // Frame the Humanoid ('about') at 0.295 so helmet sits well below the top bar AND feet+ring stay well above #rotulo (top: 32%)!
     const fraction =
       id === 'about'
-        ? (window.innerWidth <= 700 ? 0.31 : 0.365)
-        : (window.innerWidth <= 700 ? 0.25 : 0.28);
+        ? (window.innerWidth <= 700 ? 0.275 : 0.295)
+        : (window.innerWidth <= 700 ? 0.25 : 0.27);
     const to = {
       x: (center.gx - center.gy) * (TILE_W / 2),
       y: (center.gx + center.gy) * (TILE_H / 2) + this.board.height * (0.5 - fraction),
@@ -522,6 +524,8 @@ export class LabBoardEngine {
         this.gesture = { type: 'pull_blade', entity: 'publications', startX: event.clientX, startY: event.clientY, progress: 0, lastTickStep: 0 };
       } else if (target === 'projects') {
         this.gesture = { type: 'lift_arm', entity: 'projects', startX: event.clientX, startY: event.clientY, progress: 0, lastTickStep: 0 };
+      } else if (target === 'notes') {
+        this.gesture = { type: 'turn_page', entity: 'notes', startX: event.clientX, startY: event.clientY, progress: 0, lastTickStep: 0 };
       }
     }
   };
@@ -560,6 +564,20 @@ export class LabBoardEngine {
         if (this.gesture.progress >= 1) {
           this.releaseCapture(event.pointerId);
           this.activateEntity('projects');
+          return;
+        }
+      } else if (this.gesture.type === 'turn_page') {
+        // Swipe LEFT ← across the open lab notebook to physically flip the page from right to left!
+        const leftSwipe = Math.max(0, -dx, Math.hypot(dx, dy) * 0.45 * (dx < 4 ? 1 : 0));
+        this.gesture.progress = clamp(leftSwipe / TURN_PAGE_PX);
+        const step = Math.floor(this.gesture.progress * 4);
+        if (step > this.gesture.lastTickStep) {
+          this.gesture.lastTickStep = step;
+          this.audio.playHover();
+        }
+        if (this.gesture.progress >= 1) {
+          this.releaseCapture(event.pointerId);
+          this.activateEntity('notes');
           return;
         }
       }
@@ -619,7 +637,10 @@ export class LabBoardEngine {
     this.releaseCapture(event.pointerId);
 
     if (activeGesture) {
-      if ((activeGesture.type === 'pull_blade' || activeGesture.type === 'lift_arm') && activeGesture.progress >= 0.70) {
+      if (
+        (activeGesture.type === 'pull_blade' || activeGesture.type === 'lift_arm' || activeGesture.type === 'turn_page') &&
+        activeGesture.progress >= 0.68
+      ) {
         this.activateEntity(activeGesture.entity);
         return;
       }
@@ -1504,6 +1525,7 @@ export class LabBoardEngine {
             basePose.grip = clamp((p - 0.42) / 0.16);
             basePose.lift = clamp((p - 0.55) / 0.45) * 8;
           }
+          if (id === 'notes') basePose.amount = p;
         } else if (id === 'notes' && this.vrZoom > 0.01) {
           basePose.amount = this.vrZoom * 0.9;
         } else if (id === 'contact' && this.flagTaps > 0) {

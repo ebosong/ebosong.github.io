@@ -97,12 +97,16 @@ test('all 5 hardware entities respond to distinct gestures and outer wings requi
   await page.screenshot({ path: 'test-results/projects-arms.png', animations: 'disabled' });
   await page.keyboard.press('Escape'); await boardIdle(page);
 
-  // 5. Pan far left to discover outer-left Blogs & Notes (VR Headset at 592, 425): Double-click to enter VR POV
+  // 5. Pan far left to discover outer-left Blogs & Notes (Lab Research Desk at 592, 425): Swipe LEFT ← to turn notebook page
   for (let i = 0; i < 32; i++) await page.keyboard.press('ArrowLeft');
   await page.screenshot({ path: 'test-results/desktop-pan-left.png', animations: 'disabled' });
-  await page.mouse.dblclick(592, 425);
+  await page.mouse.move(612, 425);
+  await page.mouse.down();
+  await page.mouse.move(532, 425, { steps: 10 });
+  await page.mouse.up();
   await expect(page).toHaveURL(/#\/en\/notes$/);
   await expect(page.locator('#rotulo')).toBeVisible();
+  await page.screenshot({ path: 'test-results/notes-desk.png', animations: 'disabled' });
   await page.keyboard.press('Escape'); await boardIdle(page);
 });
 

@@ -62,8 +62,8 @@ export const LAB_PROPS: LabPropDef[] = [
   },
   {
     id: 'shelf',
-    grid: { gx: -5, gy: 2 },
-    label: { en: 'DEXTEROUS HAND · PLAY RPS', zh: '灵巧手备件架 · 点击猜拳' },
+    grid: { gx: -4, gy: 1 },
+    label: { en: 'DEXTEROUS HAND · PLAY RPS', zh: '灵巧手展示台 · 点击猜拳' },
     reaction: { en: 'ROCK · PAPER · SCISSORS!', zh: '灵巧手：石头剪刀布！' },
   },
   {

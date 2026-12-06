@@ -333,7 +333,7 @@ export function createSensorRig(baseMats: PaletteMaterials): AnimatedHardware {
       syncRing.visible = showRing;
       if (showRing) {
         const wave = active > 0.04 ? (t * 0.85) % 1 : 0.3 + Math.sin(t * 2.2) * 0.08;
-        syncRing.scale.setScalar(lerp(0.95, active > 0.04 ? 2.1 : 1.25, wave));
+        syncRing.scale.setScalar(lerp(0.85, active > 0.04 ? 1.42 : 1.18, wave));
       }
     },
   };
@@ -1147,107 +1147,104 @@ export function createVrRig(baseMats: PaletteMaterials): AnimatedHardware {
 
   // Compact Retro-Futuristic Lab Terminal Monitor on back-left of desk
   const monGroup = new THREE.Group();
-  monGroup.position.set(-0.22, 0.46, -0.10);
-  monGroup.rotation.y = 0.22;
+  monGroup.position.set(-0.25, 0.46, -0.11);
+  monGroup.rotation.y = 0.20;
   deskGroup.add(monGroup);
 
   const monStand = new THREE.Mesh(new THREE.BoxGeometry(0.14, 0.07, 0.12), m.mid);
   monStand.position.y = 0.035;
-  const monBody = new THREE.Mesh(new THREE.BoxGeometry(0.32, 0.24, 0.22), m.light);
-  monBody.position.y = 0.19;
-  const monScreen = new THREE.Mesh(new THREE.BoxGeometry(0.25, 0.17, 0.03), m.dark);
-  monScreen.position.set(0, 0.195, 0.105);
+  const monBody = new THREE.Mesh(new THREE.BoxGeometry(0.30, 0.23, 0.20), m.light);
+  monBody.position.y = 0.185;
+  const monScreen = new THREE.Mesh(new THREE.BoxGeometry(0.24, 0.16, 0.03), m.dark);
+  monScreen.position.set(0, 0.19, 0.095);
   monGroup.add(monStand, monBody, monScreen);
 
   const termLines: THREE.Mesh[] = [];
   for (let i = 0; i < 3; i++) {
-    const ln = new THREE.Mesh(new THREE.BoxGeometry(0.16 - i * 0.03, 0.022, 0.018), m.emissive);
-    ln.position.set(-0.02, 0.235 - i * 0.042, 0.122);
+    const ln = new THREE.Mesh(new THREE.BoxGeometry(0.15 - i * 0.025, 0.022, 0.018), m.emissive);
+    ln.position.set(-0.02, 0.23 - i * 0.042, 0.112);
     termLines.push(ln);
     monGroup.add(ln);
   }
 
   // Mini mechanical keyboard in front of monitor
-  const kb = new THREE.Mesh(new THREE.BoxGeometry(0.28, 0.026, 0.11), m.mid);
-  kb.position.set(-0.20, 0.465, 0.14);
-  kb.rotation.y = 0.15;
+  const kb = new THREE.Mesh(new THREE.BoxGeometry(0.26, 0.024, 0.10), m.mid);
+  kb.position.set(-0.23, 0.465, 0.14);
+  kb.rotation.y = 0.14;
   deskGroup.add(kb);
 
-  // Iconic Articulated Architect Desk Lamp arching cleanly over the open notebook!
+  // Sculptural Articulated Architect Desk Lamp placed cleanly on the FAR BACK-RIGHT corner (zero overlap with book!)
   const lampGroup = new THREE.Group();
-  lampGroup.position.set(0.34, 0.455, -0.18);
+  lampGroup.position.set(0.39, 0.455, -0.21);
   deskGroup.add(lampGroup);
 
-  const lampBase = new THREE.Mesh(new THREE.CylinderGeometry(0.085, 0.10, 0.045, 8), m.dark);
+  const lampBase = new THREE.Mesh(new THREE.CylinderGeometry(0.075, 0.09, 0.045, 8), m.dark);
   lampBase.position.y = 0.022;
-  const armLow = new THREE.Mesh(new THREE.BoxGeometry(0.032, 0.30, 0.032), m.light);
-  armLow.position.set(0.04, 0.17, -0.02);
-  armLow.rotation.z = -0.26;
-  const lampElbow = new THREE.Mesh(new THREE.SphereGeometry(0.034, 6, 6), m.dark);
-  lampElbow.position.set(0.08, 0.31, -0.02);
-  const armTop = new THREE.Mesh(new THREE.BoxGeometry(0.030, 0.28, 0.030), m.light);
-  armTop.position.set(-0.03, 0.39, 0.05);
-  armTop.rotation.z = 0.85;
-  armTop.rotation.x = 0.42;
+  const armLow = new THREE.Mesh(new THREE.BoxGeometry(0.030, 0.34, 0.030), m.light);
+  armLow.position.set(0.03, 0.19, -0.02);
+  armLow.rotation.z = -0.18;
+  const lampElbow = new THREE.Mesh(new THREE.SphereGeometry(0.032, 6, 6), m.dark);
+  lampElbow.position.set(0.06, 0.36, -0.02);
+  const armTop = new THREE.Mesh(new THREE.BoxGeometry(0.028, 0.26, 0.028), m.light);
+  armTop.position.set(-0.03, 0.44, 0.04);
+  armTop.rotation.z = 0.78;
+  armTop.rotation.x = 0.34;
 
   const shadeGroup = new THREE.Group();
-  shadeGroup.position.set(-0.14, 0.46, 0.14);
-  shadeGroup.rotation.z = 0.38;
-  shadeGroup.rotation.x = 0.25;
-  const shade = new THREE.Mesh(new THREE.ConeGeometry(0.11, 0.13, 8), m.primary);
-  const bulb = new THREE.Mesh(new THREE.SphereGeometry(0.042, 6, 6), m.emissive);
-  bulb.position.y = -0.045;
+  shadeGroup.position.set(-0.11, 0.50, 0.11);
+  shadeGroup.rotation.z = 0.42;
+  shadeGroup.rotation.x = 0.24;
+  const shade = new THREE.Mesh(new THREE.ConeGeometry(0.095, 0.115, 8), m.primary);
+  const bulb = new THREE.Mesh(new THREE.SphereGeometry(0.038, 6, 6), m.emissive);
+  bulb.position.y = -0.042;
   shadeGroup.add(shade, bulb);
   lampGroup.add(lampBase, armLow, lampElbow, armTop, shadeGroup);
 
-  // Centerpiece Open Illuminated Research Notebook / Codex (pages flip & levitate on scroll/double-click!)
+  // Subtle warm light-pool ring on the desk mat beneath the lamp when illuminated!
+  const lampPool = new THREE.Mesh(new THREE.RingGeometry(0.18, 0.22, 20), m.emissive);
+  lampPool.rotation.x = -Math.PI / 2;
+  lampPool.position.set(0.15, 0.458, 0.08);
+  lampPool.visible = false;
+  deskGroup.add(lampPool);
+
+  // Centerpiece Open Lab Research Notebook resting SOLIDLY on the desk mat (never clips the lamp!)
   const bookGroup = new THREE.Group();
-  bookGroup.position.set(0.16, 0.47, 0.09);
-  bookGroup.rotation.y = -0.14;
+  bookGroup.position.set(0.15, 0.465, 0.09);
+  bookGroup.rotation.y = -0.10;
   deskGroup.add(bookGroup);
 
-  const coverL = new THREE.Mesh(new THREE.BoxGeometry(0.20, 0.022, 0.28), m.primary);
+  const coverL = new THREE.Mesh(new THREE.BoxGeometry(0.20, 0.020, 0.27), m.primary);
   coverL.position.set(-0.105, 0, 0);
-  const coverR = new THREE.Mesh(new THREE.BoxGeometry(0.20, 0.022, 0.28), m.primary);
+  const coverR = new THREE.Mesh(new THREE.BoxGeometry(0.20, 0.020, 0.27), m.primary);
   coverR.position.set(0.105, 0, 0);
-  const spine = new THREE.Mesh(new THREE.BoxGeometry(0.04, 0.028, 0.29), m.dark);
+  const spine = new THREE.Mesh(new THREE.BoxGeometry(0.036, 0.026, 0.28), m.dark);
   bookGroup.add(coverL, coverR, spine);
 
-  const pageL = new THREE.Mesh(new THREE.BoxGeometry(0.175, 0.022, 0.25), m.light);
-  pageL.position.set(-0.098, 0.018, 0);
-  const pageR = new THREE.Mesh(new THREE.BoxGeometry(0.175, 0.022, 0.25), m.light);
-  pageR.position.set(0.098, 0.018, 0);
+  const pageL = new THREE.Mesh(new THREE.BoxGeometry(0.175, 0.022, 0.24), m.light);
+  pageL.position.set(-0.098, 0.016, 0);
+  const pageR = new THREE.Mesh(new THREE.BoxGeometry(0.175, 0.022, 0.24), m.light);
+  pageR.position.set(0.098, 0.016, 0);
   bookGroup.add(pageL, pageR);
 
-  // Crisp dark-ink lines printed on open notebook pages + glowing bookmark ribbon
+  // Crisp dark-ink handwritten lines on both open pages
   for (let i = 0; i < 3; i++) {
-    const inkL = new THREE.Mesh(new THREE.BoxGeometry(0.12, 0.008, 0.022), m.dark);
-    inkL.position.set(-0.098, 0.032, -0.07 + i * 0.065);
-    const inkR = new THREE.Mesh(new THREE.BoxGeometry(0.12, 0.008, 0.022), m.dark);
-    inkR.position.set(0.098, 0.032, -0.07 + i * 0.065);
+    const inkL = new THREE.Mesh(new THREE.BoxGeometry(0.12, 0.008, 0.020), m.dark);
+    inkL.position.set(-0.098, 0.030, -0.068 + i * 0.064);
+    const inkR = new THREE.Mesh(new THREE.BoxGeometry(0.12, 0.008, 0.020), m.dark);
+    inkR.position.set(0.098, 0.030, -0.068 + i * 0.064);
     bookGroup.add(inkL, inkR);
   }
 
-  // Animated flipping page pivot hinged cleanly at the book spine!
+  // Physically hinged golden turning page at the spine: swipes 1:1 from right (0 rad) -> left (PI rad) on Swipe Left ←!
   const flipPagePivot = new THREE.Group();
   flipPagePivot.position.set(0, 0.032, 0);
-  const flipSheet = new THREE.Mesh(new THREE.BoxGeometry(0.17, 0.012, 0.245), m.emissive);
+  const flipSheet = new THREE.Mesh(new THREE.BoxGeometry(0.168, 0.010, 0.236), m.emissive);
   flipSheet.position.set(0.088, 0, 0);
   flipPagePivot.add(flipSheet);
   bookGroup.add(flipPagePivot);
 
-  // Floating golden holographic note bars rising gently from the open notebook when activated
-  const holoBars: THREE.Mesh[] = [];
-  for (let i = 0; i < 4; i++) {
-    const bar = new THREE.Mesh(new THREE.BoxGeometry(0.24 - (i % 2) * 0.06, 0.022, 0.02), m.emissive);
-    bar.position.set(0, 0.18 + i * 0.09, 0);
-    bar.visible = false;
-    holoBars.push(bar);
-    bookGroup.add(bar);
-  }
-
   enableShadows(root, true, true);
-  holoBars.forEach(b => { b.castShadow = false; });
+  lampPool.castShadow = false;
   bulb.castShadow = false;
 
   const setHover = createHoverHelper(root);
@@ -1257,34 +1254,36 @@ export function createVrRig(baseMats: PaletteMaterials): AnimatedHardware {
     update(pose, hovered) {
       setHover(hovered);
       const t = pose.time * 0.001;
-      const active = pose.amount;
-      const hoverLift = hovered && active < 0.05 ? 0.035 : 0;
+      const active = clamp(pose.amount);
 
-      // Levitate & tilt open notebook toward the reader while flipping pages smoothly!
-      bookGroup.position.y = 0.47 + active * 0.20 + hoverLift + (active > 0.1 ? Math.sin(t * 2.6) * 0.02 : 0);
-      bookGroup.rotation.x = active * 0.28;
-      const flipAngle = active > 0.05
-        ? ((t * 1.4) % 1) * Math.PI
-        : hovered
-          ? Math.sin(t * 3.5) * 0.45 + 0.45
-          : 0.12;
+      // Physical 1:1 page turn from right (0.05 rad) -> left (PI - 0.05 rad) as user swipes left or scrolls!
+      let flipAngle: number;
+      if (pose.mode === 'hold') {
+        // Once opened in active Blogs & Notes view: page rests cleanly turned open on the left with gentle breath
+        flipAngle = Math.PI - 0.06 - Math.abs(Math.sin(t * 1.4)) * 0.08;
+      } else if (active > 0.01) {
+        flipAngle = lerp(0.05, Math.PI - 0.06, active);
+      } else if (hovered) {
+        // Inviting subtle corner lift on hover hinting "swipe left to turn page"!
+        flipAngle = 0.24 + Math.sin(t * 3.8) * 0.10;
+      } else {
+        flipAngle = 0.05;
+      }
       flipPagePivot.rotation.z = flipAngle;
 
-      // Desk lamp nods subtly toward the levitating book & glows brightly
-      shadeGroup.rotation.z = 0.38 - active * 0.28;
-      bulb.scale.setScalar(active > 0.1 || hovered ? 1.25 : 0.9);
+      // Desk lamp clicks warmly ON when swiping/reading, lighting up the desk pool around the open book!
+      const lit = active > 0.15 || hovered;
+      bulb.visible = true;
+      bulb.scale.setScalar(active > 0.35 ? 1.32 : lit ? 1.12 : 0.78);
+      lampPool.visible = active > 0.35;
+      if (lampPool.visible) {
+        const s = 0.96 + Math.sin(t * 2.5) * 0.04;
+        lampPool.scale.setScalar(s);
+      }
 
-      // Terminal text bars pulse cleanly like scrolling research logs
+      // Retro terminal log lines animate cleanly while reading
       termLines.forEach((ln, i) => {
-        ln.scale.x = active > 0.1 || hovered ? 0.55 + Math.abs(Math.sin(t * 5 + i * 1.3)) * 0.55 : 1;
-      });
-
-      const showHolo = active > 0.18;
-      holoBars.forEach((bar, i) => {
-        bar.visible = showHolo;
-        if (showHolo) {
-          bar.position.y = 0.14 + ((t * 0.30 + i * 0.25) % 1) * 0.38;
-        }
+        ln.scale.x = lit ? 0.55 + Math.abs(Math.sin(t * 4.5 + i * 1.3)) * 0.55 : 0.85;
       });
     },
   };

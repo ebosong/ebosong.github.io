@@ -317,7 +317,8 @@ export class Scene3DRenderer {
     for (const item of HARDWARE) {
       const rig = builders[item.id]();
       rig.root.position.set(item.grid.gx, 0, item.grid.gy);
-      rig.root.scale.setScalar(1.16);
+      // Size the tall Humanoid cleanly at 1.02 so its full helmet-to-feet silhouette fits above #rotulo with zero clipping!
+      rig.root.scale.setScalar(item.id === 'sensor' ? 1.02 : 1.16);
       this.hardware.set(item.id, rig);
       this.scene.add(rig.root);
     }

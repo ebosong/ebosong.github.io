@@ -14,7 +14,7 @@ export const gestureHints: Record<HardwareId, LocalizedText> = {
   gpu: { en: 'PULL BLADE ↘', zh: '向右下拉出刀片 ↘' },
   dog: { en: 'CLICK TO PET', zh: '点击互动' },
   arms: { en: 'DRAG UP ↑ TO GRASP', zh: '向上拉取方块 ↑' },
-  vr: { en: 'SCROLL / 2× CLICK', zh: '滚轮翻页 / 双击阅读' },
+  vr: { en: 'SWIPE ← TO TURN PAGE', zh: '向左滑翻开笔记 ←' },
   flag: { en: 'TAP 3× TO HOIST', zh: '连点 3 次升旗' },
 };
 
