@@ -1,25 +1,16 @@
 import type { ProjectItem } from '../types/schema';
 
-// [REPLACE WITH YOUR INFO] Add your repoUrl / demoUrl and replace both language versions.
-export const projects: ProjectItem[] = [
-  {
-    id: 'go2-vln-stack', domain: 'navigation', title: { en: 'Go2-VLN-Stack', zh: 'Go2-VLN-Stack' }, year: '2026', tags: ['Unitree Go2', 'Livox', 'ROS 2'],
-    tagline: { en: 'Language in. Waypoints out. An open-vocabulary navigation stack for a quadruped.', zh: '从语言到航点：面向四足机器人的开放词汇室内导航栈。' },
-    detailMarkdown: { en: '## A robot that knows where you mean\nThis example project brings RGB-D perception, Livox odometry and language grounding into a shared navigation loop.\n\n### System\n1. Synchronize sensors and validate extrinsics.\n2. Build a local occupancy map and semantic memory.\n3. Resolve an instruction into candidate goals.\n4. Execute a collision-checked route with a local controller.\n\n```text\nRGB-D + LiDAR → metric-semantic map\ninstruction → goal grounding → planner → Go2\n```\n\n### Reproduction checklist\nRecord map versions, sensor timestamps, controller limits and all intervention events. Evaluate on held-out rooms before a new building.\n\n> Demonstration project. Replace this page with real implementation details and results.', zh: '## 理解你所指方向的机器人\n这个示例项目将 RGB-D 感知、Livox 里程计与语言锚定放入同一个导航闭环。\n\n### 系统\n1. 同步传感器并验证外参。\n2. 构建局部占据地图与语义记忆。\n3. 将指令解析为候选目标。\n4. 通过局部控制器执行经过碰撞检查的路径。\n\n```text\nRGB-D + LiDAR → 度量语义地图\n指令 → 目标锚定 → 规划器 → Go2\n```\n\n### 复现清单\n记录地图版本、传感器时间戳、控制器限制与所有接管事件。在进入新建筑前先评估未见房间。\n\n> 示例项目，请替换为真实实现细节与结果。' },
-  },
-  {
-    id: 'metricsg-nav', domain: 'navigation', title: { en: 'MetricSG-Nav', zh: 'MetricSG-Nav' }, year: '2025', tags: ['3D scene graphs', 'Mapping'],
-    tagline: { en: 'A persistent 3D scene graph for spatial reasoning beyond the camera view.', zh: '持久三维场景图，让空间推理延伸到相机视野之外。' },
-    detailMarkdown: { en: '## Remember places, not just pixels\nObjects become graph nodes with position estimates, semantic descriptions and uncertainty. Spatial relations connect them into a memory a planner can query.\n\n### Design choices\n- Keep metric coordinates separate from language embeddings.\n- Merge observations only when geometric and semantic evidence agree.\n- Track uncertainty when objects disappear or move.\n\n### Evaluation\nCompare map retrieval accuracy, loop-closure stability and downstream navigation success.\n\n> Example project; no benchmark scores are implied.', zh: '## 记住地点，而不只是像素\n物体成为带有位置估计、语义描述与不确定性的图节点，空间关系将它们连接为规划器可查询的记忆。\n\n### 设计取舍\n- 度量坐标与语言嵌入分别存储。\n- 仅在几何与语义证据一致时合并观测。\n- 当物体消失或移动时追踪不确定性。\n\n### 评估\n比较地图检索准确率、回环稳定性与下游导航成功率。\n\n> 示例项目，不暗示任何基准成绩。' },
-  },
-  {
-    id: 'minialoha-vla', domain: 'vla', title: { en: 'MiniALOHA-VLA', zh: 'MiniALOHA-VLA' }, year: '2026', tags: ['Bimanual', 'Teleoperation', 'VLA'],
-    tagline: { en: 'A small, deliberate toolkit for collecting demonstrations and adapting bimanual policies.', zh: '用于双臂遥操示教采集与策略适配的轻量工具集。' },
-    detailMarkdown: { en: '## From demonstration to coordinated action\nA compact research workflow for synchronized bimanual recordings, episode review and language-conditioned policy adaptation.\n\n### Dataset contract\nEach episode includes timestamps, camera observations, measured joint states, commanded actions and an outcome label.\n\n```python\nepisode = {\n    "observation": {"rgb": frames, "joints": q},\n    "action": command,\n    "instruction": task_text,\n    "success": outcome,\n}\n```\n\n### Baselines\nStart with action chunking on a single repeatable task. Add language and object variation only after verifying replay alignment.\n\n> Example code is a schema sketch, not a robot control program.', zh: '## 从示教到协调动作\n一套紧凑的研究流程，用于同步双臂记录、轨迹复核与语言条件策略适配。\n\n### 数据契约\n每个轨迹包含时间戳、相机观测、实测关节状态、指令动作与结果标签。\n\n```python\nepisode = {\n    "observation": {"rgb": frames, "joints": q},\n    "action": command,\n    "instruction": task_text,\n    "success": outcome,\n}\n```\n\n### 基线\n先在可重复的单任务上训练动作分块。确认回放对齐后再加入语言与物体变化。\n\n> 示例代码是数据结构草图，并非机器人控制程序。' },
-  },
-  {
-    id: 'sim2real-graspbench', domain: 'vla', title: { en: 'Sim2Real-GraspBench', zh: 'Sim2Real-GraspBench' }, year: '2025', tags: ['Franka', 'Simulation', 'Evaluation'],
-    tagline: { en: 'A reproducible way to ask what survives the journey from simulation to a real gripper.', zh: '以可复现的评测，观察哪些操作能力能从仿真迁移到真实夹爪。' },
-    detailMarkdown: { en: '## Measure the reality gap\nA proposed evaluation setup for Franka manipulation across simulated and physical scenes. Keep task definitions identical while varying appearance, friction and observation noise.\n\n### Protocol\nUse fixed seeds and object splits. Record attempted grasps, stable lifts, placement success and intervention counts.\n\n| Condition | Controlled change |\n| --- | --- |\n| Visual | Lighting and background |\n| Physical | Mass and friction |\n| Observation | Delay and depth dropout |\n\n### Reporting\nPublish every seed and failure category. Separate recovery behavior from first-attempt success.\n\n> This is a project template, not a released benchmark.', zh: '## 测量现实差距\n面向 Franka 操作的仿真与实体场景评估设想。保持任务定义一致，改变外观、摩擦与观测噪声。\n\n### 协议\n固定随机种子和物体划分，记录抓取尝试、稳定举升、放置成功与接管次数。\n\n| 条件 | 控制变量 |\n| --- | --- |\n| 视觉 | 光照与背景 |\n| 物理 | 质量与摩擦 |\n| 观测 | 延迟与深度缺失 |\n\n### 报告\n公开所有随机种子与失败类别，将恢复行为与首次尝试成功分别报告。\n\n> 这是项目模板，并非已发布的基准。' },
-  },
-];
+// Add your projects below.
+// Example entry:
+// {
+//   id: 'project-slug',
+//   domain: 'navigation', // 'navigation' | 'vla'
+//   title: { en: 'Project Name', zh: '项目名称' },
+//   year: '2026',
+//   tags: ['ROS 2', 'PyTorch'],
+//   tagline: { en: 'Short description.', zh: '项目简介。' },
+//   repoUrl: 'https://github.com/...',
+//   demoUrl: 'https://...',
+//   detailMarkdown: { en: '## Overview\n...', zh: '## 概述\n……' },
+// }
+export const projects: ProjectItem[] = [];

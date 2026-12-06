@@ -38,6 +38,21 @@ export function RotuloPanel({ entity, locale, audio, onArticle, onSection, onBib
     }
   };
 
+  const filteredPublications = publications.filter(p => filter === 'all' || p.category === filter);
+  const filteredProjects = projects.filter(p => filter === 'all' || p.domain === filter);
+
+  const hasAboutContent =
+    Boolean(profile.description[locale].trim()) ||
+    Boolean(profile.affiliation[locale].trim()) ||
+    profile.interests.length > 0 ||
+    profile.timeline.length > 0 ||
+    Boolean(profile.cvUrl);
+
+  const hasContactContent =
+    Boolean(contact.invitation[locale].trim()) ||
+    Boolean(contact.email.trim()) ||
+    contact.links.length > 0;
+
   return (
     <section id="rotulo" className="body" ref={panel} tabIndex={-1} aria-label={labels[entity][locale]} onClick={revealText}>
       <div className="section-eyebrow">
@@ -46,7 +61,7 @@ export function RotuloPanel({ entity, locale, audio, onArticle, onSection, onBib
       </div>
       <PixelHeadingCanvas text={labels[entity][locale]} />
 
-      {(entity === 'publications' || entity === 'projects') && (
+      {((entity === 'publications' && publications.length > 0) || (entity === 'projects' && projects.length > 0)) && (
         <div className="filters" role="group" aria-label={locale === 'en' ? 'Research category' : '研究分类'}>
           {(['all', 'navigation', 'vla'] as const).map(value => (
             <button
@@ -63,43 +78,58 @@ export function RotuloPanel({ entity, locale, audio, onArticle, onSection, onBib
       )}
 
       {entity === 'about' && (
-        <>
-          <p className="lead">
-            <TypewriterBlock text={profile.description[locale]} audio={audio} />
-          </p>
-          <p className="affiliation">{profile.affiliation[locale]}</p>
-          <ul className="research-tags">
-            {profile.interests.map(interest => (
-              <li key={interest}>{interest}</li>
-            ))}
-          </ul>
-          <ol className="timeline">
-            {profile.timeline.map(item => (
-              <li key={item.period}>
-                <time>{item.period}</time>
-                <div>
-                  <strong>{item.title[locale]}</strong>
-                  <span>{item.place[locale]}</span>
-                </div>
-              </li>
-            ))}
-          </ol>
-          <div className="about-actions">
-            <button type="button" className="pixel-button" onClick={downloadCv}>
-              {ui.cv[locale]}
-            </button>
-            <button type="button" className="text-button" onClick={() => onSection('publications')}>
-              {ui.papers[locale]}
-            </button>
-          </div>
-        </>
+        hasAboutContent ? (
+          <>
+            {profile.description[locale].trim() && (
+              <p className="lead">
+                <TypewriterBlock text={profile.description[locale]} audio={audio} />
+              </p>
+            )}
+            {profile.affiliation[locale].trim() && <p className="affiliation">{profile.affiliation[locale]}</p>}
+            {profile.interests.length > 0 && (
+              <ul className="research-tags">
+                {profile.interests.map(interest => (
+                  <li key={interest}>{interest}</li>
+                ))}
+              </ul>
+            )}
+            {profile.timeline.length > 0 && (
+              <ol className="timeline">
+                {profile.timeline.map(item => (
+                  <li key={item.period}>
+                    <time>{item.period}</time>
+                    <div>
+                      <strong>{item.title[locale]}</strong>
+                      <span>{item.place[locale]}</span>
+                    </div>
+                  </li>
+                ))}
+              </ol>
+            )}
+            {(profile.cvUrl || publications.length > 0) && (
+              <div className="about-actions">
+                {profile.cvUrl && (
+                  <button type="button" className="pixel-button" onClick={downloadCv}>
+                    {ui.cv[locale]}
+                  </button>
+                )}
+                {publications.length > 0 && (
+                  <button type="button" className="text-button" onClick={() => onSection('publications')}>
+                    {ui.papers[locale]}
+                  </button>
+                )}
+              </div>
+            )}
+          </>
+        ) : (
+          <p className="empty-state">{ui.emptyAbout[locale]}</p>
+        )
       )}
 
       {entity === 'publications' && (
-        <ul className="entry-list spotlight-list">
-          {publications
-            .filter(p => filter === 'all' || p.category === filter)
-            .map(p => (
+        filteredPublications.length > 0 ? (
+          <ul className="entry-list spotlight-list">
+            {filteredPublications.map(p => (
               <li key={p.id}>
                 <div className="entry-meta">
                   <span>[{p.venue} {p.year}]</span>
@@ -133,14 +163,16 @@ export function RotuloPanel({ entity, locale, audio, onArticle, onSection, onBib
                 </div>
               </li>
             ))}
-        </ul>
+          </ul>
+        ) : (
+          <p className="empty-state">{ui.emptyPublications[locale]}</p>
+        )
       )}
 
       {entity === 'projects' && (
-        <ul className="entry-list project-list spotlight-list">
-          {projects
-            .filter(p => filter === 'all' || p.domain === filter)
-            .map((p, i) => (
+        filteredProjects.length > 0 ? (
+          <ul className="entry-list project-list spotlight-list">
+            {filteredProjects.map((p, i) => (
               <li key={p.id}>
                 <span className="project-number" aria-hidden="true">
                   {String(i + 1).padStart(2, '0')}
@@ -166,61 +198,78 @@ export function RotuloPanel({ entity, locale, audio, onArticle, onSection, onBib
                 </div>
               </li>
             ))}
-        </ul>
+          </ul>
+        ) : (
+          <p className="empty-state">{ui.emptyProjects[locale]}</p>
+        )
       )}
 
       {entity === 'notes' && (
-        <ul className="entry-list spotlight-list">
-          {notes.map(note => (
-            <li key={note.slug}>
-              <div className="entry-meta">
-                <time>{note.date}</time>
-                <span>
-                  {note.readMinutes} {ui.minute[locale]}
-                </span>
-              </div>
-              <h2>
-                <a href={articleLink(note.slug)} onClick={event => selectArticle(event, note.slug)}>
-                  <TypewriterBlock text={note.title[locale]} audio={audio} />
-                </a>
-              </h2>
-              <p className="entry-summary">{note.summary[locale]}</p>
-              <div className="entry-tags">{note.tags.join(' / ')}</div>
-            </li>
-          ))}
-        </ul>
-      )}
-
-      {entity === 'contact' && (
-        <>
-          <p className="lead">
-            <TypewriterBlock text={contact.invitation[locale]} audio={audio} />
-          </p>
-          <div className="email-row">
-            <button
-              type="button"
-              className="email-button"
-              onClick={() => {
-                void copyText(contact.email).then(ok => setCopyStatus(ok ? 'copied' : 'copyFailed'));
-              }}
-            >
-              {contact.email}
-            </button>
-            <span className="copy-feedback" role="status">
-              {ui[copyStatus][locale]}
-            </span>
-          </div>
-          <ul className="contact-links spotlight-list">
-            {contact.links.map(link => (
-              <li key={link.label}>
-                <a href={link.url} target="_blank" rel="noreferrer">
-                  <span>{link.label}</span>
-                  <span aria-hidden="true">↗</span>
-                </a>
+        notes.length > 0 ? (
+          <ul className="entry-list spotlight-list">
+            {notes.map(note => (
+              <li key={note.slug}>
+                <div className="entry-meta">
+                  <time>{note.date}</time>
+                  <span>
+                    {note.readMinutes} {ui.minute[locale]}
+                  </span>
+                </div>
+                <h2>
+                  <a href={articleLink(note.slug)} onClick={event => selectArticle(event, note.slug)}>
+                    <TypewriterBlock text={note.title[locale]} audio={audio} />
+                  </a>
+                </h2>
+                <p className="entry-summary">{note.summary[locale]}</p>
+                <div className="entry-tags">{note.tags.join(' / ')}</div>
               </li>
             ))}
           </ul>
-        </>
+        ) : (
+          <p className="empty-state">{ui.emptyNotes[locale]}</p>
+        )
+      )}
+
+      {entity === 'contact' && (
+        hasContactContent ? (
+          <>
+            {contact.invitation[locale].trim() && (
+              <p className="lead">
+                <TypewriterBlock text={contact.invitation[locale]} audio={audio} />
+              </p>
+            )}
+            {contact.email.trim() && (
+              <div className="email-row">
+                <button
+                  type="button"
+                  className="email-button"
+                  onClick={() => {
+                    void copyText(contact.email).then(ok => setCopyStatus(ok ? 'copied' : 'copyFailed'));
+                  }}
+                >
+                  {contact.email}
+                </button>
+                <span className="copy-feedback" role="status">
+                  {ui[copyStatus][locale]}
+                </span>
+              </div>
+            )}
+            {contact.links.length > 0 && (
+              <ul className="contact-links spotlight-list">
+                {contact.links.map(link => (
+                  <li key={link.label}>
+                    <a href={link.url} target="_blank" rel="noreferrer">
+                      <span>{link.label}</span>
+                      <span aria-hidden="true">↗</span>
+                    </a>
+                  </li>
+                ))}
+              </ul>
+            )}
+          </>
+        ) : (
+          <p className="empty-state">{ui.emptyContact[locale]}</p>
+        )
       )}
 
       <button type="button" className="sr-only focus-visible-skip" onClick={revealText}>

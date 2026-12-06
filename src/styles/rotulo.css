@@ -42,6 +42,14 @@
 }
 
 .lead { margin: 4px 0 20px; }
+.empty-state {
+  margin: 10px 0 0;
+  padding: 22px 0;
+  border-top: 1px dashed var(--gold-dim);
+  color: var(--gold-mid);
+  font: 13px/1.7 var(--mono);
+  letter-spacing: 0.6px;
+}
 .unrevealed { visibility: hidden; }
 .affiliation { font: 11px/1.7 var(--mono); color: var(--gold-mid); margin: 14px 0 18px; }
 
