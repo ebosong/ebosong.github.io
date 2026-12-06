@@ -1359,7 +1359,7 @@ export class LabBoardEngine {
       about: -108,
       publications: -98,
       projects: -94,
-      notes: -70,
+      notes: -82,
       contact: -98,
     };
 

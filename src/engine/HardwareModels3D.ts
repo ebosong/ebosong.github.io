@@ -1195,57 +1195,83 @@ export function createVrRig(baseMats: PaletteMaterials): AnimatedHardware {
   shadeGroup.rotation.z = 0.42;
   shadeGroup.rotation.x = 0.24;
   const shade = new THREE.Mesh(new THREE.ConeGeometry(0.095, 0.115, 8), m.primary);
-  const bulb = new THREE.Mesh(new THREE.SphereGeometry(0.038, 6, 6), m.emissive);
-  bulb.position.y = -0.042;
-  shadeGroup.add(shade, bulb);
+  const bulb = new THREE.Mesh(new THREE.SphereGeometry(0.044, 8, 8), m.emissive);
+  bulb.position.y = -0.048;
+  bulb.visible = false;
+  const shadeGlowRim = new THREE.Mesh(new THREE.TorusGeometry(0.092, 0.014, 6, 12), m.emissive);
+  shadeGlowRim.rotation.x = Math.PI / 2;
+  shadeGlowRim.position.y = -0.056;
+  shadeGlowRim.visible = false;
+  // Crisp warm golden light rays emanating from the lamp shade when switched ON!
+  const lampRays: THREE.Mesh[] = [];
+  for (let i = 0; i < 3; i++) {
+    const ray = new THREE.Mesh(new THREE.BoxGeometry(0.018, 0.16, 0.018), m.emissive);
+    const offset = (i - 1) * 0.065;
+    ray.position.set(offset, -0.15, (i === 1 ? 0.03 : -0.02));
+    ray.rotation.z = -offset * 2.8;
+    ray.visible = false;
+    lampRays.push(ray);
+    shadeGroup.add(ray);
+  }
+  shadeGroup.add(shade, bulb, shadeGlowRim);
   lampGroup.add(lampBase, armLow, lampElbow, armTop, shadeGroup);
 
   // Subtle warm light-pool ring on the desk mat beneath the lamp when illuminated!
-  const lampPool = new THREE.Mesh(new THREE.RingGeometry(0.18, 0.22, 20), m.emissive);
+  const lampPool = new THREE.Mesh(new THREE.RingGeometry(0.20, 0.24, 24), m.emissive);
   lampPool.rotation.x = -Math.PI / 2;
-  lampPool.position.set(0.15, 0.458, 0.08);
+  lampPool.position.set(0.15, 0.458, 0.09);
   lampPool.visible = false;
   deskGroup.add(lampPool);
 
-  // Centerpiece Open Lab Research Notebook resting SOLIDLY on the desk mat (never clips the lamp!)
+  // Centerpiece Open Lab Research Notebook resting SOLIDLY on the desk mat (BOTH left & right pages always bright!)
   const bookGroup = new THREE.Group();
   bookGroup.position.set(0.15, 0.465, 0.09);
   bookGroup.rotation.y = -0.10;
   deskGroup.add(bookGroup);
 
-  const coverL = new THREE.Mesh(new THREE.BoxGeometry(0.20, 0.020, 0.27), m.primary);
-  coverL.position.set(-0.105, 0, 0);
-  const coverR = new THREE.Mesh(new THREE.BoxGeometry(0.20, 0.020, 0.27), m.primary);
-  coverR.position.set(0.105, 0, 0);
-  const spine = new THREE.Mesh(new THREE.BoxGeometry(0.036, 0.026, 0.28), m.dark);
+  // Unshadowed crisp paper & warm gold-ink materials so shadows NEVER black out either open page!
+  const paperMat = new THREE.MeshBasicMaterial({ color: 0xf40000 }); // Renders as crisp sunlit HW_BRIGHT (#fbe6a2)
+  const inkMat = new THREE.MeshBasicMaterial({ color: 0x7c0000 });   // Renders as subtle warm gold text lines (HW_MID)
+
+  const coverL = new THREE.Mesh(new THREE.BoxGeometry(0.205, 0.020, 0.275), m.primary);
+  coverL.position.set(-0.108, 0, 0);
+  const coverR = new THREE.Mesh(new THREE.BoxGeometry(0.205, 0.020, 0.275), m.primary);
+  coverR.position.set(0.108, 0, 0);
+  const spine = new THREE.Mesh(new THREE.BoxGeometry(0.036, 0.026, 0.285), m.mid);
   bookGroup.add(coverL, coverR, spine);
 
-  const pageL = new THREE.Mesh(new THREE.BoxGeometry(0.175, 0.022, 0.24), m.light);
-  pageL.position.set(-0.098, 0.016, 0);
-  const pageR = new THREE.Mesh(new THREE.BoxGeometry(0.175, 0.022, 0.24), m.light);
-  pageR.position.set(0.098, 0.016, 0);
+  const pageL = new THREE.Mesh(new THREE.BoxGeometry(0.178, 0.024, 0.242), paperMat);
+  pageL.position.set(-0.102, 0.017, 0);
+  const pageR = new THREE.Mesh(new THREE.BoxGeometry(0.178, 0.024, 0.242), paperMat);
+  pageR.position.set(0.102, 0.017, 0);
   bookGroup.add(pageL, pageR);
 
-  // Crisp dark-ink handwritten lines on both open pages
+  // Delicate readable ink lines on BOTH left and right pages (never blackening the page!)
   for (let i = 0; i < 3; i++) {
-    const inkL = new THREE.Mesh(new THREE.BoxGeometry(0.12, 0.008, 0.020), m.dark);
-    inkL.position.set(-0.098, 0.030, -0.068 + i * 0.064);
-    const inkR = new THREE.Mesh(new THREE.BoxGeometry(0.12, 0.008, 0.020), m.dark);
-    inkR.position.set(0.098, 0.030, -0.068 + i * 0.064);
+    const inkL = new THREE.Mesh(new THREE.BoxGeometry(0.115, 0.004, 0.014), inkMat);
+    inkL.position.set(-0.102, 0.031, -0.068 + i * 0.064);
+    const inkR = new THREE.Mesh(new THREE.BoxGeometry(0.115, 0.004, 0.014), inkMat);
+    inkR.position.set(0.102, 0.031, -0.068 + i * 0.064);
     bookGroup.add(inkL, inkR);
   }
 
   // Physically hinged golden turning page at the spine: swipes 1:1 from right (0 rad) -> left (PI rad) on Swipe Left ←!
   const flipPagePivot = new THREE.Group();
-  flipPagePivot.position.set(0, 0.032, 0);
-  const flipSheet = new THREE.Mesh(new THREE.BoxGeometry(0.168, 0.010, 0.236), m.emissive);
-  flipSheet.position.set(0.088, 0, 0);
+  flipPagePivot.position.set(0, 0.033, 0);
+  const flipSheet = new THREE.Mesh(new THREE.BoxGeometry(0.172, 0.008, 0.236), m.emissive);
+  flipSheet.position.set(0.092, 0, 0);
   flipPagePivot.add(flipSheet);
   bookGroup.add(flipPagePivot);
 
   enableShadows(root, true, true);
+  // Keep pages & lamp light elements shadow-free so BOTH open pages always stay crisp bright cream-gold!
+  pageL.castShadow = pageL.receiveShadow = false;
+  pageR.castShadow = pageR.receiveShadow = false;
+  flipSheet.castShadow = flipSheet.receiveShadow = false;
   lampPool.castShadow = false;
   bulb.castShadow = false;
+  shadeGlowRim.castShadow = false;
+  lampRays.forEach(r => { r.castShadow = false; });
 
   const setHover = createHoverHelper(root);
   return {
@@ -1256,34 +1282,40 @@ export function createVrRig(baseMats: PaletteMaterials): AnimatedHardware {
       const t = pose.time * 0.001;
       const active = clamp(pose.amount);
 
-      // Physical 1:1 page turn from right (0.05 rad) -> left (PI - 0.05 rad) as user swipes left or scrolls!
+      // Physical 1:1 page turn from right (0.04 rad) -> left (PI - 0.04 rad) as user swipes left or scrolls!
       let flipAngle: number;
       if (pose.mode === 'hold') {
-        // Once opened in active Blogs & Notes view: page rests cleanly turned open on the left with gentle breath
-        flipAngle = Math.PI - 0.06 - Math.abs(Math.sin(t * 1.4)) * 0.08;
+        flipAngle = Math.PI - 0.04;
       } else if (active > 0.01) {
-        flipAngle = lerp(0.05, Math.PI - 0.06, active);
+        flipAngle = lerp(0.04, Math.PI - 0.04, active);
       } else if (hovered) {
-        // Inviting subtle corner lift on hover hinting "swipe left to turn page"!
-        flipAngle = 0.24 + Math.sin(t * 3.8) * 0.10;
+        // Subtle inviting corner lift on hover hinting "swipe left to turn page"!
+        flipAngle = 0.28 + Math.sin(t * 3.8) * 0.12;
       } else {
-        flipAngle = 0.05;
+        flipAngle = 0.04;
       }
       flipPagePivot.rotation.z = flipAngle;
+      // Show the bright turning sheet prominently whenever hovering/turning; once resting flat, both bright pages shine equally!
+      flipSheet.visible = hovered || (flipAngle > 0.08 && flipAngle < Math.PI - 0.08);
 
-      // Desk lamp clicks warmly ON when swiping/reading, lighting up the desk pool around the open book!
-      const lit = active > 0.15 || hovered;
-      bulb.visible = true;
-      bulb.scale.setScalar(active > 0.35 ? 1.32 : lit ? 1.12 : 0.78);
-      lampPool.visible = active > 0.35;
+      // Desk lamp is OFF when idle; clicks visibly ON (glowing bulb, glowing shade rim, warm rays & desk light pool) when entering Blogs & Notes!
+      const lampOn = pose.mode === 'hold' || (pose.mode === 'activate' && active > 0.25) || active > 0.55;
+      bulb.visible = lampOn || hovered;
+      bulb.scale.setScalar(lampOn ? 1.25 : 0.72);
+      shadeGlowRim.visible = lampOn;
+      lampPool.visible = lampOn;
+      lampRays.forEach((ray, i) => {
+        ray.visible = lampOn;
+        if (lampOn) ray.scale.y = 0.85 + Math.sin(t * 3.2 + i) * 0.15;
+      });
       if (lampPool.visible) {
-        const s = 0.96 + Math.sin(t * 2.5) * 0.04;
+        const s = 0.98 + Math.sin(t * 2.4) * 0.04;
         lampPool.scale.setScalar(s);
       }
 
       // Retro terminal log lines animate cleanly while reading
       termLines.forEach((ln, i) => {
-        ln.scale.x = lit ? 0.55 + Math.abs(Math.sin(t * 4.5 + i * 1.3)) * 0.55 : 0.85;
+        ln.scale.x = lampOn || hovered ? 0.55 + Math.abs(Math.sin(t * 4.5 + i * 1.3)) * 0.55 : 0.85;
       });
     },
   };
