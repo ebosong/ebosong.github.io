@@ -1331,10 +1331,10 @@ export class LabBoardEngine {
     const h = this.board.height;
 
     const offsetsY: Record<EntityId, number> = {
-      about: -92,
-      publications: -96,
-      projects: -92,
-      notes: -62,
+      about: -108,
+      publications: -98,
+      projects: -94,
+      notes: -76,
       contact: -98,
     };
 

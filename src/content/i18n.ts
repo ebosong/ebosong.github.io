@@ -10,7 +10,7 @@ export const labels: Record<EntityId, LocalizedText> = {
 
 // 5 completely distinct physical interaction gestures (zero plain single-clicks!)
 export const gestureHints: Record<HardwareId, LocalizedText> = {
-  sensor: { en: 'HOLD TO SCAN', zh: '长按扫描' },
+  sensor: { en: 'HOLD TO WAKE', zh: '长按唤醒互动' },
   gpu: { en: 'PULL BLADE ↘', zh: '向右下拉出刀片 ↘' },
   dog: { en: 'CLICK TO PET', zh: '点击互动' },
   arms: { en: 'DRAG UP ↑ TO GRASP', zh: '向上拉取方块 ↑' },
@@ -19,7 +19,7 @@ export const gestureHints: Record<HardwareId, LocalizedText> = {
 };
 
 export const returnHints: Record<EntityId, LocalizedText> = {
-  about: { en: 'Stop scan to go back', zh: '停止扫描返回' },
+  about: { en: 'Return humanoid to standby', zh: '返回实验室待机' },
   publications: { en: 'Dock compute node to go back', zh: '推回节点返回' },
   projects: { en: 'Release grasp to go back', zh: '松开夹爪复位返回' },
   notes: { en: 'Exit VR POV to go back', zh: '摘下头显返回' },

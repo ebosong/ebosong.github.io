@@ -372,39 +372,68 @@ function createShelfProp(base: PaletteMaterials): AnimatedLabProp {
   palmCore.position.y = 0.21;
   handPivot.add(wrist, palm, palmCore);
 
-  // 4 distinct jointed fingers (index, middle, ring, pinky) with dark knuckle joints & glowing tactile fingertips!
-  const fingers: THREE.Group[] = [];
-  const fingerLens = [0.22, 0.26, 0.24, 0.19];
+  // 4 TRUE 3-joint articulated fingers (MCP -> PIP -> DIP) so closed fingers physically curl tightly into the palm!
+  interface ArticulatedFinger {
+    mcp: THREE.Group;
+    pip: THREE.Group;
+    dip: THREE.Group;
+    curl: number;
+    curlV: number;
+    abduct: number;
+  }
+  const fingers: ArticulatedFinger[] = [];
+  const fingerLens = [0.23, 0.27, 0.25, 0.20];
   for (let f = 0; f < 4; f++) {
-    const fp = new THREE.Group();
-    fp.position.set(-0.125 + f * 0.083, 0.34, 0);
-    const knuckle = new THREE.Mesh(new THREE.BoxGeometry(0.058, 0.045, 0.068), m.dark);
-    fp.add(knuckle);
-
     const len = fingerLens[f];
-    const seg1 = new THREE.Mesh(new THREE.BoxGeometry(0.054, len * 0.52, 0.058), m.primary);
-    seg1.position.y = len * 0.28;
-    const midJoint = new THREE.Mesh(new THREE.BoxGeometry(0.056, 0.038, 0.064), m.dark);
-    midJoint.position.y = len * 0.56;
-    const seg2 = new THREE.Mesh(new THREE.BoxGeometry(0.050, len * 0.38, 0.054), m.light);
-    seg2.position.y = len * 0.77;
-    const tip = new THREE.Mesh(new THREE.BoxGeometry(0.050, 0.042, 0.056), m.emissive);
-    tip.position.y = len + 0.01;
-    fp.add(seg1, midJoint, seg2, tip);
-    handPivot.add(fp);
-    fingers.push(fp);
+    const l1 = len * 0.44;
+    const l2 = len * 0.32;
+    const l3 = len * 0.24;
+
+    const mcp = new THREE.Group();
+    mcp.position.set(-0.125 + f * 0.083, 0.34, 0);
+    mcp.rotation.order = 'ZXY';
+    const knuckle = new THREE.Mesh(new THREE.BoxGeometry(0.056, 0.044, 0.066), m.dark);
+    const seg1 = new THREE.Mesh(new THREE.BoxGeometry(0.052, l1, 0.056), m.primary);
+    seg1.position.y = l1 * 0.5;
+    mcp.add(knuckle, seg1);
+
+    const pip = new THREE.Group();
+    pip.position.y = l1;
+    const pipJoint = new THREE.Mesh(new THREE.BoxGeometry(0.054, 0.036, 0.060), m.dark);
+    const seg2 = new THREE.Mesh(new THREE.BoxGeometry(0.048, l2, 0.052), m.light);
+    seg2.position.y = l2 * 0.5;
+    pip.add(pipJoint, seg2);
+
+    const dip = new THREE.Group();
+    dip.position.y = l2;
+    const dipJoint = new THREE.Mesh(new THREE.BoxGeometry(0.046, 0.028, 0.052), m.dark);
+    const tip = new THREE.Mesh(new THREE.BoxGeometry(0.046, l3 + 0.015, 0.050), m.emissive);
+    tip.position.y = l3 * 0.5;
+    dip.add(dipJoint, tip);
+
+    pip.add(dip);
+    mcp.add(pip);
+    handPivot.add(mcp);
+    fingers.push({ mcp, pip, dip, curl: 0, curlV: 0, abduct: 0 });
   }
 
-  // Clear opposable thumb sticking out prominently on the right side!
-  const thumbPivot = new THREE.Group();
-  thumbPivot.position.set(0.17, 0.17, 0.02);
-  const thumbJoint = new THREE.Mesh(new THREE.BoxGeometry(0.06, 0.06, 0.065), m.dark);
-  const thumbSeg = new THREE.Mesh(new THREE.BoxGeometry(0.15, 0.062, 0.062), m.primary);
-  thumbSeg.position.set(0.085, 0.02, 0);
-  const thumbTip = new THREE.Mesh(new THREE.BoxGeometry(0.05, 0.058, 0.06), m.emissive);
-  thumbTip.position.set(0.175, 0.03, 0);
-  thumbPivot.add(thumbJoint, thumbSeg, thumbTip);
-  handPivot.add(thumbPivot);
+  // True 2-DoF opposable thumb (CMC abduction/opposition + MCP flexion wrapping snugly across the curled fingers!)
+  const thumbCMC = new THREE.Group();
+  thumbCMC.position.set(0.165, 0.165, 0.028);
+  thumbCMC.rotation.order = 'YXZ';
+  const thumbBaseJoint = new THREE.Mesh(new THREE.BoxGeometry(0.062, 0.062, 0.068), m.dark);
+  const thumbProx = new THREE.Mesh(new THREE.BoxGeometry(0.115, 0.058, 0.058), m.primary);
+  thumbProx.position.set(0.062, 0.015, 0);
+  thumbCMC.add(thumbBaseJoint, thumbProx);
+
+  const thumbMCP = new THREE.Group();
+  thumbMCP.position.set(0.12, 0.015, 0);
+  const thumbMidJoint = new THREE.Mesh(new THREE.BoxGeometry(0.048, 0.052, 0.056), m.dark);
+  const thumbDist = new THREE.Mesh(new THREE.BoxGeometry(0.088, 0.052, 0.052), m.emissive);
+  thumbDist.position.set(0.048, 0.005, 0);
+  thumbMCP.add(thumbMidJoint, thumbDist);
+  thumbCMC.add(thumbMCP);
+  handPivot.add(thumbCMC);
 
   const halo = new THREE.Mesh(new THREE.RingGeometry(0.32, 0.38, 16), m.emissive);
   halo.rotation.x = -Math.PI / 2;
@@ -416,11 +445,18 @@ function createShelfProp(base: PaletteMaterials): AnimatedLabProp {
   halo.castShadow = false;
   const setHover = createHoverSetter(root);
 
-  const curlMap = [
-    [1.65, 1.65, 1.65, 1.65], // Rock ✊
-    [0.0, 0.0, 0.0, 0.0],     // Paper ✋
-    [0.0, 0.0, 1.65, 1.65],   // Scissors ✌
+  // Anatomical tendon curl factor (0 = straight open, 1 = tightly curled into palm across MCP+PIP+DIP!)
+  const poseTargets = [
+    { curls: [1.0, 1.0, 1.0, 1.0], abd: [0, 0, 0, 0], thumbOpp: 1.0 },           // Rock ✊ (tight fist!)
+    { curls: [0.06, 0.05, 0.06, 0.08], abd: [0.14, 0.05, -0.05, -0.14], thumbOpp: 0.0 }, // Paper ✋ (natural open fan)
+    { curls: [0.04, 0.04, 1.0, 1.0], abd: [0.22, -0.16, 0, 0], thumbOpp: 0.88 }, // Scissors ✌ (V-spread + curled ring/pinky)
   ];
+
+  let thumbOpp = 0;
+  let thumbOppV = 0;
+  let wristPitch = 0;
+  let wristPitchV = 0;
+  let lastTime = 0;
 
   return {
     id: 'shelf',
@@ -428,25 +464,55 @@ function createShelfProp(base: PaletteMaterials): AnimatedLabProp {
     update(ctx) {
       setHover(ctx.hovered);
       const t = ctx.time * 0.001;
-      const shaking = ctx.activeFrac > 0 && ctx.activeFrac < 0.45;
-      // Default idle shows Open Hand (Paper = 1) so all 5 fingers are clearly displayed from the start!
-      const poseIdx = shaking ? 0 : ctx.clickCount === 0 ? 1 : ctx.stage % 3;
-      const curls = curlMap[poseIdx];
-      fingers.forEach((fp, i) => {
-        fp.rotation.x = lerp(fp.rotation.x, curls[i], 0.25);
-        fp.rotation.z = poseIdx === 2 ? (i === 0 ? 0.24 : i === 1 ? -0.24 : 0) : poseIdx === 1 ? (1.5 - i) * 0.08 : 0;
-      });
-      thumbPivot.rotation.z = lerp(thumbPivot.rotation.z, poseIdx === 0 ? -0.62 : 0.42, 0.25);
+      const dt = lastTime ? Math.min(0.045, Math.max(0.004, (ctx.time - lastTime) * 0.001)) : 1 / 60;
+      lastTime = ctx.time;
 
-      if (shaking) {
-        handPivot.position.y = 0.42 + Math.abs(Math.sin(ctx.activeFrac * Math.PI * 6.5)) * 0.14;
-        handPivot.rotation.z = Math.sin(ctx.activeFrac * Math.PI * 6.5) * 0.20;
-      } else {
-        handPivot.position.y = lerp(handPivot.position.y, 0.42, 0.2);
-        handPivot.rotation.z = ctx.hovered ? Math.sin(t * 6) * 0.12 : Math.sin(t * 1.4) * 0.04;
-      }
-      halo.visible = ctx.activeFrac >= 0.45 && ctx.activeFrac < 0.92;
-      if (halo.visible) halo.scale.setScalar(1 + (ctx.activeFrac - 0.45) * 1.5);
+      const shaking = ctx.activeFrac > 0 && ctx.activeFrac < 0.48;
+      // Default idle shows Open Hand (Paper = 1) with gentle staggered servo breathing!
+      const poseIdx = shaking ? 0 : ctx.clickCount === 0 ? 1 : ctx.stage % 3;
+      const targetPose = poseTargets[poseIdx];
+
+      // 2nd-order tendon servo actuation per finger (natural proximal-to-distal anatomical curl!)
+      fingers.forEach((fg, i) => {
+        const idleBreath = poseIdx === 1 ? Math.sin(t * 2.1 + i * 0.55) * 0.055 : 0;
+        const cTarget = clamp(targetPose.curls[i] + idleBreath, 0, 1.05);
+        const a = 210 * (cTarget - fg.curl) - 22 * fg.curlV;
+        fg.curlV += a * dt;
+        fg.curl += fg.curlV * dt;
+        fg.abduct = lerp(fg.abduct, targetPose.abd[i], Math.min(1, dt * 12));
+
+        const c = clamp(fg.curl, 0, 1.08);
+        // Anatomical MCP / PIP / DIP tendon coupling (wraps cleanly into the palm!)
+        fg.mcp.rotation.x = c * 1.28;
+        fg.mcp.rotation.z = fg.abduct;
+        fg.pip.rotation.x = c * 1.58;
+        fg.dip.rotation.x = c * 1.02;
+      });
+
+      // 2-DoF opposable thumb folds forward (+Z) and inward across curled fingers during Rock / Scissors!
+      const tA = 190 * (targetPose.thumbOpp - thumbOpp) - 21 * thumbOppV;
+      thumbOppV += tA * dt;
+      thumbOpp += thumbOppV * dt;
+      const to = clamp(thumbOpp, 0, 1.05);
+      thumbCMC.rotation.y = lerp(-0.18, -1.28, to);  // Swing thumb forward (+Z) & across the front of the palm!
+      thumbCMC.rotation.z = lerp(0.46, -0.18, to);   // Lower thumb onto curled fingers
+      thumbMCP.rotation.y = lerp(-0.08, -0.88, to);  // Flex distal thumb phalanx inward!
+
+      // Anchored realistic wrist-flexion RPS pump ("1-2-3-SHOOT!") — wrist stays physically attached to forearm cuff!
+      const wristTarget = shaking
+        ? Math.sin(ctx.activeFrac * Math.PI * 6.2) * 0.42
+        : ctx.hovered
+          ? Math.sin(t * 4.5) * 0.10
+          : Math.sin(t * 1.6) * 0.03;
+      const wA = 220 * (wristTarget - wristPitch) - 22 * wristPitchV;
+      wristPitchV += wA * dt;
+      wristPitch += wristPitchV * dt;
+      handPivot.position.y = 0.42;
+      handPivot.rotation.x = wristPitch;
+      handPivot.rotation.z = shaking ? 0 : Math.sin(t * 1.3) * 0.04;
+
+      halo.visible = ctx.activeFrac >= 0.48 && ctx.activeFrac < 0.92;
+      if (halo.visible) halo.scale.setScalar(1 + (ctx.activeFrac - 0.48) * 1.5);
     },
   };
 }

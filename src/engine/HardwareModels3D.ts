@@ -67,146 +67,190 @@ function cloneMaterials(base: PaletteMaterials): PaletteMaterials {
 }
 
 /**
- * 1. ABOUT ME — Stereo RGB-D Camera + Livox Mid-360 LiDAR Tripod
+ * 1. ABOUT ME — Articulated Full-Body Humanoid Robot (Unitree G1 / Figure 02 style)
+ *    Features exact 2-link foot-planted leg IK, CoM weight-shift balance, and 2nd-order damped arm dynamics!
  */
 export function createSensorRig(baseMats: PaletteMaterials): AnimatedHardware {
   const m = cloneMaterials(baseMats);
   const root = new THREE.Group();
 
-  // Three sturdy splayed surveyor tripod legs with locking collars + rubber feet
-  const hubY = 0.56;
-  const hub = new THREE.Mesh(new THREE.CylinderGeometry(0.14, 0.16, 0.11, 8), m.mid);
-  hub.position.y = hubY;
-  root.add(hub);
+  const bodyRoot = new THREE.Group();
+  bodyRoot.rotation.y = Math.PI / 4; // Face cleanly toward the isometric viewer
+  root.add(bodyRoot);
 
-  const legGeo = new THREE.CylinderGeometry(0.036, 0.028, 0.72, 6);
-  const collarGeo = new THREE.CylinderGeometry(0.048, 0.048, 0.07, 6);
-  const footGeo = new THREE.CylinderGeometry(0.048, 0.056, 0.05, 6);
-  for (let i = 0; i < 3; i++) {
-    const angle = (i * Math.PI * 2) / 3 + Math.PI / 6;
-    const fx = Math.cos(angle) * 0.36;
-    const fz = Math.sin(angle) * 0.36;
+  const L_THIGH = 0.30;
+  const L_SHIN = 0.28;
+  const FOOT_H = 0.05;
+  const HIP_X = 0.115;
 
-    const leg = new THREE.Mesh(legGeo, m.primary);
-    leg.position.set(fx * 0.52, hubY * 0.5, fz * 0.52);
-    leg.lookAt(fx, 0, fz);
-    leg.rotateX(Math.PI / 2);
-    root.add(leg);
+  // Pelvis / Center-of-Mass root (moves smoothly in Y & X while feet stay 100% planted flat on y = 0!)
+  const pelvisGroup = new THREE.Group();
+  pelvisGroup.position.y = 0.58;
+  bodyRoot.add(pelvisGroup);
 
-    const collar = new THREE.Mesh(collarGeo, m.light);
-    collar.position.set(fx * 0.52, hubY * 0.5, fz * 0.52);
-    collar.lookAt(fx, 0, fz);
-    collar.rotateX(Math.PI / 2);
-    root.add(collar);
+  const pelvisBlock = new THREE.Mesh(new THREE.BoxGeometry(0.30, 0.11, 0.18), m.mid);
+  const pelvisTrim = new THREE.Mesh(new THREE.BoxGeometry(0.26, 0.04, 0.20), m.dark);
+  pelvisTrim.position.y = -0.02;
+  pelvisGroup.add(pelvisBlock, pelvisTrim);
 
-    const foot = new THREE.Mesh(footGeo, m.dark);
-    foot.position.set(fx, 0.025, fz);
-    root.add(foot);
+  // Articulated Left & Right Legs (hip -> thigh -> knee -> shin -> ankle -> flat foot)
+  interface HumanoidLeg { hip: THREE.Group; knee: THREE.Group; ankle: THREE.Group; side: number }
+  const legs: HumanoidLeg[] = [];
+  for (const side of [-1, 1]) {
+    const hip = new THREE.Group();
+    hip.position.set(side * HIP_X, -0.02, 0);
 
-    const strut = new THREE.Mesh(new THREE.BoxGeometry(0.03, 0.025, 0.24), m.mid);
-    strut.position.set(fx * 0.36, 0.24, fz * 0.36);
-    strut.lookAt(0, 0.24, 0);
-    root.add(strut);
+    const hipMotor = new THREE.Mesh(new THREE.CylinderGeometry(0.055, 0.055, 0.08, 8), m.dark);
+    hipMotor.rotation.z = Math.PI / 2;
+    hip.add(hipMotor);
+
+    const thigh = new THREE.Mesh(new THREE.BoxGeometry(0.105, L_THIGH, 0.115), m.light);
+    thigh.position.y = -L_THIGH * 0.5;
+    const thighArmor = new THREE.Mesh(new THREE.BoxGeometry(0.115, 0.16, 0.065), m.primary);
+    thighArmor.position.set(0, -L_THIGH * 0.45, 0.032);
+    hip.add(thigh, thighArmor);
+
+    const knee = new THREE.Group();
+    knee.position.y = -L_THIGH;
+    const kneeJoint = new THREE.Mesh(new THREE.CylinderGeometry(0.048, 0.048, 0.095, 8), m.dark);
+    kneeJoint.rotation.z = Math.PI / 2;
+    knee.add(kneeJoint);
+
+    const shin = new THREE.Mesh(new THREE.BoxGeometry(0.088, L_SHIN, 0.095), m.primary);
+    shin.position.y = -L_SHIN * 0.5;
+    const shinGuard = new THREE.Mesh(new THREE.BoxGeometry(0.072, 0.18, 0.04), m.light);
+    shinGuard.position.set(0, -L_SHIN * 0.48, 0.042);
+    knee.add(shin, shinGuard);
+
+    const ankle = new THREE.Group();
+    ankle.position.y = -L_SHIN;
+    const ankleJoint = new THREE.Mesh(new THREE.CylinderGeometry(0.038, 0.038, 0.08, 8), m.dark);
+    ankleJoint.rotation.z = Math.PI / 2;
+    const foot = new THREE.Mesh(new THREE.BoxGeometry(0.11, FOOT_H, 0.21), m.dark);
+    foot.position.set(0, -FOOT_H * 0.5, 0.035);
+    const toeCap = new THREE.Mesh(new THREE.BoxGeometry(0.10, 0.025, 0.065), m.light);
+    toeCap.position.set(0, -FOOT_H * 0.5 + 0.015, 0.11);
+    ankle.add(ankleJoint, foot, toeCap);
+
+    knee.add(ankle);
+    hip.add(knee);
+    pelvisGroup.add(hip);
+    legs.push({ hip, knee, ankle, side });
   }
 
-  // Geared central elevation column + side tripod crank handle (classic camera tripod silhouette!)
-  const column = new THREE.Mesh(new THREE.CylinderGeometry(0.055, 0.055, 0.34, 8), m.light);
-  column.position.y = hubY + 0.16;
-  root.add(column);
+  // Articulated Waist -> Athletic V-tapered Humanoid Torso + Rear Battery Backpack
+  const waistGroup = new THREE.Group();
+  waistGroup.position.y = 0.06;
+  pelvisGroup.add(waistGroup);
 
-  // Pan-tilt camera head assembly with unmistakable rear pan-handle arm
+  const abdomen = new THREE.Mesh(new THREE.BoxGeometry(0.23, 0.14, 0.15), m.dark);
+  abdomen.position.y = 0.07;
+  waistGroup.add(abdomen);
+
+  const chestGroup = new THREE.Group();
+  chestGroup.position.y = 0.14;
+  waistGroup.add(chestGroup);
+
+  const chestCore = new THREE.Mesh(new THREE.BoxGeometry(0.36, 0.28, 0.20), m.primary);
+  chestCore.position.y = 0.14;
+  const chestArmorL = new THREE.Mesh(new THREE.BoxGeometry(0.15, 0.18, 0.045), m.light);
+  chestArmorL.position.set(-0.095, 0.17, 0.105);
+  const chestArmorR = new THREE.Mesh(new THREE.BoxGeometry(0.15, 0.18, 0.045), m.light);
+  chestArmorR.position.set(0.095, 0.17, 0.105);
+  const collarPlate = new THREE.Mesh(new THREE.BoxGeometry(0.38, 0.045, 0.21), m.light);
+  collarPlate.position.y = 0.285;
+  const backpack = new THREE.Mesh(new THREE.BoxGeometry(0.26, 0.24, 0.11), m.mid);
+  backpack.position.set(0, 0.15, -0.145);
+  const chestArc = new THREE.Mesh(new THREE.BoxGeometry(0.14, 0.042, 0.025), m.emissive);
+  chestArc.position.set(0, 0.18, 0.13);
+  chestGroup.add(chestCore, chestArmorL, chestArmorR, collarPlate, backpack, chestArc);
+
+  // 2-DoF Articulated Humanoid Neck & Sleek Visor Helmet Head
   const headGroup = new THREE.Group();
-  headGroup.position.y = hubY + 0.34;
-  headGroup.rotation.y = Math.PI / 4;
-  root.add(headGroup);
+  headGroup.position.y = 0.31;
+  chestGroup.add(headGroup);
 
-  const mount = new THREE.Mesh(new THREE.BoxGeometry(0.26, 0.075, 0.20), m.dark);
-  mount.position.y = 0.02;
-  headGroup.add(mount);
+  const neck = new THREE.Mesh(new THREE.CylinderGeometry(0.052, 0.062, 0.08, 8), m.dark);
+  neck.position.y = 0.03;
+  const skull = new THREE.Mesh(new THREE.BoxGeometry(0.20, 0.21, 0.21), m.light);
+  skull.position.y = 0.16;
+  const visorMask = new THREE.Mesh(new THREE.BoxGeometry(0.175, 0.105, 0.04), m.dark);
+  visorMask.position.set(0, 0.165, 0.098);
+  const eyeL = new THREE.Mesh(new THREE.BoxGeometry(0.048, 0.026, 0.02), m.emissive);
+  eyeL.position.set(-0.042, 0.17, 0.118);
+  const eyeR = new THREE.Mesh(new THREE.BoxGeometry(0.048, 0.026, 0.02), m.emissive);
+  eyeR.position.set(0.042, 0.17, 0.118);
+  const headCrest = new THREE.Mesh(new THREE.BoxGeometry(0.06, 0.035, 0.15), m.primary);
+  headCrest.position.set(0, 0.275, -0.01);
+  headGroup.add(neck, skull, visorMask, eyeL, eyeR, headCrest);
 
-  const panHandle = new THREE.Mesh(new THREE.CylinderGeometry(0.018, 0.022, 0.34, 6), m.mid);
-  panHandle.rotation.x = Math.PI / 2 + 0.32;
-  panHandle.position.set(0.06, -0.02, -0.22);
-  const panGrip = new THREE.Mesh(new THREE.CylinderGeometry(0.028, 0.028, 0.12, 6), m.dark);
-  panGrip.rotation.x = Math.PI / 2 + 0.32;
-  panGrip.position.set(0.06, -0.06, -0.34);
-  headGroup.add(panHandle, panGrip);
+  // Articulated Left (+X) & Right (-X) 3-DoF Humanoid Arms (shoulder -> upperArm -> elbow -> forearm -> wrist -> hand)
+  interface HumanoidArm { shoulder: THREE.Group; elbow: THREE.Group; wrist: THREE.Group; side: number }
+  const buildArm = (side: number): HumanoidArm => {
+    const shoulder = new THREE.Group();
+    shoulder.position.set(side * 0.245, 0.25, 0);
+    shoulder.rotation.order = 'ZYX';
 
-  // Sleek RealSense / ZED Stereo RGB-D Camera Housing with protruding cylindrical lens barrels!
-  const bar = new THREE.Mesh(new THREE.BoxGeometry(0.60, 0.19, 0.20), m.primary);
-  bar.position.y = 0.145;
-  headGroup.add(bar);
+    const shCap = new THREE.Mesh(new THREE.SphereGeometry(0.068, 8, 8), m.light);
+    shoulder.add(shCap);
 
-  const barFront = new THREE.Mesh(new THREE.BoxGeometry(0.56, 0.15, 0.03), m.dark);
-  barFront.position.set(0, 0.145, 0.10);
-  headGroup.add(barFront);
+    const upperArm = new THREE.Mesh(new THREE.BoxGeometry(0.082, 0.24, 0.082), m.primary);
+    upperArm.position.y = -0.125;
+    shoulder.add(upperArm);
 
-  const barTrim = new THREE.Mesh(new THREE.BoxGeometry(0.62, 0.03, 0.21), m.light);
-  barTrim.position.y = 0.245;
-  headGroup.add(barTrim);
+    const elbow = new THREE.Group();
+    elbow.position.y = -0.25;
+    const elJoint = new THREE.Mesh(new THREE.CylinderGeometry(0.042, 0.042, 0.085, 8), m.dark);
+    elJoint.rotation.z = Math.PI / 2;
+    const forearm = new THREE.Mesh(new THREE.BoxGeometry(0.072, 0.22, 0.072), m.light);
+    forearm.position.y = -0.115;
+    const cuff = new THREE.Mesh(new THREE.BoxGeometry(0.078, 0.035, 0.078), m.emissive);
+    cuff.position.y = -0.20;
+    elbow.add(elJoint, forearm, cuff);
 
-  // Twin protruding multi-ring optical lens barrels + central IR dot projector
-  const lensOuterGeo = new THREE.CylinderGeometry(0.068, 0.074, 0.075, 12);
-  const lensGlassGeo = new THREE.CylinderGeometry(0.050, 0.050, 0.082, 12);
-  const lensGlintGeo = new THREE.CylinderGeometry(0.022, 0.022, 0.088, 10);
-  for (const lx of [-0.17, 0.17]) {
-    const barrel = new THREE.Mesh(lensOuterGeo, m.light);
-    barrel.rotation.x = Math.PI / 2;
-    barrel.position.set(lx, 0.145, 0.125);
-    headGroup.add(barrel);
+    const wrist = new THREE.Group();
+    wrist.position.y = -0.23;
+    const hand = new THREE.Mesh(new THREE.BoxGeometry(0.075, 0.095, 0.042), m.dark);
+    hand.position.y = -0.048;
+    const thumb = new THREE.Mesh(new THREE.BoxGeometry(0.03, 0.045, 0.035), m.light);
+    thumb.position.set(-side * 0.045, -0.035, 0.015);
+    wrist.add(hand, thumb);
 
-    const glass = new THREE.Mesh(lensGlassGeo, m.dark);
-    glass.rotation.x = Math.PI / 2;
-    glass.position.set(lx, 0.145, 0.13);
-    headGroup.add(glass);
+    elbow.add(wrist);
+    shoulder.add(elbow);
+    chestGroup.add(shoulder);
+    return { shoulder, elbow, wrist, side };
+  };
 
-    const glint = new THREE.Mesh(lensGlintGeo, m.emissive);
-    glint.rotation.x = Math.PI / 2;
-    glint.position.set(lx, 0.145, 0.132);
-    headGroup.add(glint);
-  }
-  const irDot = new THREE.Mesh(new THREE.BoxGeometry(0.055, 0.03, 0.035), m.emissive);
-  irDot.position.set(0, 0.145, 0.115);
-  headGroup.add(irDot);
+  // In Three.js (+Z toward viewer): side = -1 is Humanoid's RIGHT arm (viewer's left); side = +1 is Humanoid's LEFT arm
+  const rightArm = buildArm(-1);
+  const leftArm = buildArm(1);
 
-  // Livox Mid-360 cylindrical 360° LiDAR turret on top with distinct dark optical window & glowing laser band
-  const lidarNeck = new THREE.Mesh(new THREE.CylinderGeometry(0.085, 0.10, 0.05, 10), m.mid);
-  lidarNeck.position.y = 0.275;
-  headGroup.add(lidarNeck);
-
-  const lidarBody = new THREE.Mesh(new THREE.CylinderGeometry(0.14, 0.145, 0.14, 14), m.dark);
-  lidarBody.position.y = 0.365;
-  headGroup.add(lidarBody);
-
-  const lidarRing = new THREE.Mesh(new THREE.CylinderGeometry(0.144, 0.144, 0.032, 14), m.emissive);
-  lidarRing.position.y = 0.37;
-  headGroup.add(lidarRing);
-
-  const lidarCap = new THREE.Mesh(new THREE.CylinderGeometry(0.12, 0.145, 0.05, 14), m.light);
-  lidarCap.position.y = 0.455;
-  headGroup.add(lidarCap);
-
-  // Active scan effects: expanding floor scan ring + orbiting 3D point cloud
-  const scanRing = new THREE.Mesh(new THREE.RingGeometry(0.32, 0.39, 24), m.emissive);
-  scanRing.rotation.x = -Math.PI / 2;
-  scanRing.position.y = 0.025;
-  scanRing.visible = false;
-  root.add(scanRing);
-
-  const cloudGroup = new THREE.Group();
-  const cloudPts: THREE.Mesh[] = [];
-  const ptGeo = new THREE.BoxGeometry(0.045, 0.045, 0.045);
-  for (let i = 0; i < 12; i++) {
-    const pt = new THREE.Mesh(ptGeo, m.emissive);
-    cloudPts.push(pt);
-    cloudGroup.add(pt);
-  }
-  cloudGroup.visible = false;
-  root.add(cloudGroup);
+  // Subtle floor power-sync calibration ring under planted feet during hold/activation
+  const syncRing = new THREE.Mesh(new THREE.RingGeometry(0.32, 0.38, 24), m.emissive);
+  syncRing.rotation.x = -Math.PI / 2;
+  syncRing.position.y = 0.02;
+  syncRing.visible = false;
+  root.add(syncRing);
 
   enableShadows(root, true, true);
-  scanRing.castShadow = false;
-  cloudGroup.traverse(o => { if (o instanceof THREE.Mesh) o.castShadow = false; });
+  syncRing.castShadow = false;
+
+  // 2nd-order spring-damper joint states for smooth physical inertia & distal lag
+  const dyn = {
+    wake: 0, wakeV: 0,
+    shPitch: 0, shPitchV: 0,
+    shRoll: -0.12, shRollV: 0,
+    elbow: -0.24, elbowV: 0,
+    wave: 0, waveV: 0,
+    headY: 0, headYV: 0,
+    lastTime: 0,
+  };
+  const stepSpring = (q: number, v: number, target: number, wn: number, zeta: number, dt: number): [number, number] => {
+    const a = wn * wn * (target - q) - 2 * zeta * wn * v;
+    const nv = v + a * dt;
+    return [q + nv * dt, nv];
+  };
 
   const setHover = createHoverHelper(root);
   return {
@@ -215,28 +259,76 @@ export function createSensorRig(baseMats: PaletteMaterials): AnimatedHardware {
     update(pose, hovered) {
       setHover(hovered);
       const t = pose.time * 0.001;
-      const active = pose.scan;
-      // Smooth yaw sweep on active/hover; calm gentle gaze on idle
-      const sweep = active > 0.01 ? Math.sin(t * 2.4) * 0.48 * active : hovered ? Math.sin(t * 2.0) * 0.16 : Math.sin(t * 0.7) * 0.07;
-      headGroup.rotation.y = Math.PI / 4 + sweep;
+      const dt = dyn.lastTime ? Math.min(0.045, Math.max(0.004, (pose.time - dyn.lastTime) * 0.001)) : 1 / 60;
+      dyn.lastTime = pose.time;
 
-      // Expanding Bayer-crisp LiDAR scan ring + sparse 3D point cloud
-      const showFx = active > 0.04 || hovered;
-      scanRing.visible = showFx;
-      if (showFx) {
-        const wave = active > 0.04 ? (t * 0.9) % 1 : 0.35 + Math.sin(t * 2.4) * 0.08;
-        const s = lerp(0.85, active > 0.04 ? 2.5 : 1.35, wave);
-        scanRing.scale.set(s, s, 1);
-      }
+      const active = clamp(pose.scan); // 0 in idle, 0->1 while holding, 1 when activated
+      [dyn.wake, dyn.wakeV] = stepSpring(dyn.wake, dyn.wakeV, active, 11, 0.85, dt);
+      const w = clamp(dyn.wake, 0, 1.05);
 
-      cloudGroup.visible = active > 0.15;
-      if (cloudGroup.visible) {
-        cloudPts.forEach((pt, i) => {
-          const ang = (i / cloudPts.length) * Math.PI * 2 + t * 0.9;
-          const r = (0.48 + (i % 3) * 0.18) * active;
-          const y = 0.25 + ((i * 0.19) % 0.85) + Math.sin(t * 2.5 + i) * 0.05;
-          pt.position.set(Math.cos(ang) * r, y, Math.sin(ang) * r);
-        });
+      // 1. Exact 2-link foot-planted leg IK + CoM weight shift onto left support foot (+X) when waving right arm!
+      const breath = Math.sin(t * 2.2) * 0.009 * (1 - w * 0.5);
+      const hipY = lerp(0.555, 0.605, w) + breath;
+      const comShiftX = w * 0.032 + Math.sin(t * 1.1) * 0.006 * (1 - w);
+      pelvisGroup.position.set(comShiftX, hipY, 0);
+
+      const h = clamp(hipY - FOOT_H, 0.36, L_THIGH + L_SHIN - 0.004);
+      const cosA = clamp((L_THIGH * L_THIGH + h * h - L_SHIN * L_SHIN) / (2 * L_THIGH * h), -1, 1);
+      const alpha = Math.acos(cosA);
+      const cosB = clamp((L_THIGH * L_THIGH + L_SHIN * L_SHIN - h * h) / (2 * L_THIGH * L_SHIN), -1, 1);
+      const beta = Math.PI - Math.acos(cosB);
+      const hipRoll = -comShiftX * 0.65;
+
+      legs.forEach(leg => {
+        leg.hip.rotation.x = -alpha;
+        leg.knee.rotation.x = beta;
+        leg.ankle.rotation.x = -(beta - alpha);
+        leg.hip.rotation.z = hipRoll;
+        leg.ankle.rotation.z = -hipRoll;
+      });
+
+      // 2. Torso counter-twist & dynamic balance pitch
+      const waveCycle = w > 0.65 ? Math.sin(t * 6.2) * clamp((w - 0.65) / 0.35) : 0;
+      waistGroup.rotation.y = w * 0.16 - waveCycle * 0.04;
+      waistGroup.rotation.z = -comShiftX * 0.55 - waveCycle * 0.025;
+      waistGroup.rotation.x = lerp(0.06, -0.02, w);
+
+      // 3. Right Arm (-1): dynamic 2nd-order raise & greeting wave with natural proximal-to-distal inertia lag!
+      const shPitchT = lerp(-0.12, -2.25, w);     // Raise upper arm forward & up
+      const shRollT = lerp(-0.10, -0.58, w) + waveCycle * 0.14; // Open elbow outward to greet
+      const elbowT = lerp(-0.26, -0.82, w) + waveCycle * 0.24;  // Bent forearm waving cleanly
+      const waveT = waveCycle * 0.32;
+
+      [dyn.shPitch, dyn.shPitchV] = stepSpring(dyn.shPitch, dyn.shPitchV, shPitchT, 10.5, 0.80, dt);
+      [dyn.shRoll, dyn.shRollV] = stepSpring(dyn.shRoll, dyn.shRollV, shRollT, 9.5, 0.82, dt);
+      [dyn.elbow, dyn.elbowV] = stepSpring(dyn.elbow, dyn.elbowV, elbowT, 12.0, 0.78, dt);
+      [dyn.wave, dyn.waveV] = stepSpring(dyn.wave, dyn.waveV, waveT, 15.0, 0.72, dt);
+
+      rightArm.shoulder.rotation.x = dyn.shPitch;
+      rightArm.shoulder.rotation.z = dyn.shRoll;
+      rightArm.elbow.rotation.x = dyn.elbow;
+      rightArm.wrist.rotation.z = dyn.wave;
+
+      // 4. Left Arm (+1): angular-momentum counter-balance posture!
+      leftArm.shoulder.rotation.x = lerp(-0.08, 0.18, w) - Math.sin(t * 2.2) * 0.03;
+      leftArm.shoulder.rotation.z = lerp(0.10, 0.26, w) - waveCycle * 0.05;
+      leftArm.elbow.rotation.x = lerp(-0.24, -0.45, w);
+      leftArm.wrist.rotation.z = 0;
+
+      // 5. Head: natural curious lab gaze on idle, friendly direct eye contact + slight tilt on hover/wake!
+      const headYawTarget = w > 0.1 ? -0.06 + waveCycle * 0.06 : hovered ? 0 : Math.sin(t * 0.75) * 0.28;
+      [dyn.headY, dyn.headYV] = stepSpring(dyn.headY, dyn.headYV, headYawTarget, 9.0, 0.85, dt);
+      headGroup.rotation.y = dyn.headY;
+      headGroup.rotation.x = lerp(0.04, -0.06, w);
+      headGroup.rotation.z = w * 0.08 + (hovered && w < 0.1 ? 0.06 : 0);
+
+      // Chest core & calibration floor ring feedback
+      chestArc.scale.x = 0.55 + Math.max(w, hovered ? 0.45 : 0.2 + Math.sin(t * 3) * 0.1) * 0.55;
+      const showRing = active > 0.04 || hovered;
+      syncRing.visible = showRing;
+      if (showRing) {
+        const wave = active > 0.04 ? (t * 0.85) % 1 : 0.3 + Math.sin(t * 2.2) * 0.08;
+        syncRing.scale.setScalar(lerp(0.95, active > 0.04 ? 2.1 : 1.25, wave));
       }
     },
   };
@@ -1018,109 +1110,117 @@ export function createDualArm(baseMats: PaletteMaterials): AnimatedHardware {
 }
 
 /**
- * 4. BLOGS & NOTES — VR Headset + Dual 6-DoF Teleop Controllers on Display Dock
+ * 4. BLOGS & NOTES — Unmistakable 3/4-Profile VR Headset (Apple Vision Pro / Quest 3 style) + Twin Halo Controllers
  */
 export function createVrRig(baseMats: PaletteMaterials): AnimatedHardware {
   const m = cloneMaterials(baseMats);
   const root = new THREE.Group();
 
+  // Clean exhibition plinth oriented at Math.PI / 4
   const dockGroup = new THREE.Group();
   dockGroup.rotation.y = Math.PI / 4;
   root.add(dockGroup);
 
-  // Sleek elevated display dock + tilted VR headset stand
-  const dockBase = new THREE.Mesh(new THREE.BoxGeometry(0.84, 0.09, 0.50), m.mid);
-  dockBase.position.y = 0.045;
-  dockGroup.add(dockBase);
+  const dockBase = new THREE.Mesh(new THREE.BoxGeometry(0.92, 0.08, 0.56), m.mid);
+  dockBase.position.y = 0.04;
+  const dockTop = new THREE.Mesh(new THREE.BoxGeometry(0.88, 0.03, 0.52), m.primary);
+  dockTop.position.y = 0.095;
+  dockGroup.add(dockBase, dockTop);
 
-  const dockTop = new THREE.Mesh(new THREE.BoxGeometry(0.80, 0.03, 0.46), m.primary);
-  dockTop.position.y = 0.105;
-  dockGroup.add(dockTop);
+  // Sleek tall sculptural T-stand holding the VR headset cleanly elevated so its full profile pops!
+  const standBase = new THREE.Mesh(new THREE.CylinderGeometry(0.11, 0.14, 0.05, 8), m.dark);
+  standBase.position.set(-0.04, 0.135, -0.02);
+  const standNeck = new THREE.Mesh(new THREE.CylinderGeometry(0.045, 0.055, 0.34, 8), m.mid);
+  standNeck.position.set(-0.04, 0.31, -0.02);
+  dockGroup.add(standBase, standNeck);
 
-  // Sculpted stand neck lifting the VR headset clearly into view
-  const cradleBase = new THREE.Mesh(new THREE.CylinderGeometry(0.11, 0.14, 0.07, 8), m.dark);
-  cradleBase.position.set(0, 0.15, -0.02);
-  const cradleStem = new THREE.Mesh(new THREE.BoxGeometry(0.09, 0.24, 0.09), m.mid);
-  cradleStem.position.set(0, 0.26, -0.03);
-  dockGroup.add(cradleBase, cradleStem);
-
-  // Unmistakable Meta Quest / Vision Pro VR Headset assembly (levitates smoothly on activation!)
+  // Classic 3/4 Product-Hero VR Headset angle (-0.52 rad from camera front!) so BOTH the ski-goggle visor
+  // (with sculpted nose-bridge cutout + twin glowing eyes!) AND the rigid white-gold side temple strap + rear dial read instantly!
   const visorGroup = new THREE.Group();
-  visorGroup.position.set(0, 0.44, 0.02);
+  visorGroup.position.set(-0.04, 0.56, 0.02);
+  visorGroup.rotation.y = -0.48;
   dockGroup.add(visorGroup);
 
-  // Bright champagne-gold rounded goggle housing + dark plush face cushion behind it
-  const visorBody = new THREE.Mesh(new THREE.BoxGeometry(0.46, 0.22, 0.20), m.light);
-  visorGroup.add(visorBody);
+  // Sculpted ski-goggle front visor built with TWO lower cheek lobes + carved nose-bridge notch in the middle!
+  const visorTop = new THREE.Mesh(new THREE.BoxGeometry(0.52, 0.13, 0.18), m.light);
+  visorTop.position.set(0, 0.055, 0.05);
+  const visorCheekL = new THREE.Mesh(new THREE.BoxGeometry(0.19, 0.095, 0.18), m.light);
+  visorCheekL.position.set(-0.165, -0.055, 0.05);
+  const visorCheekR = new THREE.Mesh(new THREE.BoxGeometry(0.19, 0.095, 0.18), m.light);
+  visorCheekR.position.set(0.165, -0.055, 0.05);
+  visorGroup.add(visorTop, visorCheekL, visorCheekR);
 
-  const faceGasket = new THREE.Mesh(new THREE.BoxGeometry(0.42, 0.19, 0.07), m.dark);
-  faceGasket.position.z = -0.12;
-  visorGroup.add(faceGasket);
+  // Glossy dark curved ski-goggle front glass + bright twin binocular optical lens rings inside!
+  const glassTop = new THREE.Mesh(new THREE.BoxGeometry(0.46, 0.11, 0.04), m.dark);
+  glassTop.position.set(0, 0.05, 0.145);
+  const glassL = new THREE.Mesh(new THREE.BoxGeometry(0.16, 0.075, 0.04), m.dark);
+  glassL.position.set(-0.15, -0.04, 0.145);
+  const glassR = new THREE.Mesh(new THREE.BoxGeometry(0.16, 0.075, 0.04), m.dark);
+  glassR.position.set(0.15, -0.04, 0.145);
+  visorGroup.add(glassTop, glassL, glassR);
 
-  // Curved glossy dark glass front ski-goggle lens plate + twin passthrough cameras + glowing eye-visor bar
-  const facePlate = new THREE.Mesh(new THREE.BoxGeometry(0.42, 0.17, 0.045), m.dark);
-  facePlate.position.z = 0.105;
-  visorGroup.add(facePlate);
-
-  const visorGlow = new THREE.Mesh(new THREE.BoxGeometry(0.32, 0.042, 0.025), m.emissive);
-  visorGlow.position.set(0, 0.005, 0.125);
-  visorGroup.add(visorGlow);
-
-  for (const cx of [-0.16, 0.16]) {
-    const cam = new THREE.Mesh(new THREE.CylinderGeometry(0.024, 0.024, 0.03, 8), m.light);
-    cam.rotation.x = Math.PI / 2;
-    cam.position.set(cx, -0.045, 0.12);
-    visorGroup.add(cam);
+  // Twin unmistakable glowing VR binocular optical lenses visible on the dark ski-goggle visor!
+  for (const ex of [-0.125, 0.125]) {
+    const lensRing = new THREE.Mesh(new THREE.TorusGeometry(0.052, 0.015, 6, 12), m.emissive);
+    lensRing.position.set(ex, 0.015, 0.168);
+    visorGroup.add(lensRing);
   }
 
-  // Bold white-gold rigid elite halo headstrap + rear battery counter-pad + top comfort strap
-  const strapArc = new THREE.Mesh(new THREE.TorusGeometry(0.21, 0.032, 8, 18, Math.PI), m.light);
-  strapArc.rotation.x = Math.PI / 2;
-  strapArc.rotation.z = Math.PI;
-  strapArc.position.set(0, 0.02, -0.07);
-  visorGroup.add(strapArc);
+  // Dark plush facial interface cushion behind the gold goggle shell
+  const cushion = new THREE.Mesh(new THREE.BoxGeometry(0.46, 0.18, 0.08), m.dark);
+  cushion.position.set(0, 0.02, -0.06);
+  visorGroup.add(cushion);
 
-  const rearPad = new THREE.Mesh(new THREE.BoxGeometry(0.18, 0.11, 0.06), m.primary);
-  rearPad.position.set(0, 0.02, -0.28);
-  visorGroup.add(rearPad);
+  // Unmistakable rigid white-gold side temple arms + curved rear halo strap + rear tension dial + arching top strap!
+  for (const sx of [-0.255, 0.255]) {
+    const temple = new THREE.Mesh(new THREE.BoxGeometry(0.042, 0.065, 0.36), m.light);
+    temple.position.set(sx, 0.02, -0.14);
+    const hinge = new THREE.Mesh(new THREE.CylinderGeometry(0.036, 0.036, 0.05, 8), m.primary);
+    hinge.rotation.z = Math.PI / 2;
+    hinge.position.set(sx, 0.02, 0.01);
+    visorGroup.add(temple, hinge);
+  }
+  const rearHalo = new THREE.Mesh(new THREE.BoxGeometry(0.46, 0.11, 0.065), m.light);
+  rearHalo.position.set(0, 0.02, -0.34);
+  const rearDial = new THREE.Mesh(new THREE.CylinderGeometry(0.045, 0.045, 0.045, 8), m.dark);
+  rearDial.rotation.x = Math.PI / 2;
+  rearDial.position.set(0, 0.02, -0.385);
+  const topStrap = new THREE.Mesh(new THREE.BoxGeometry(0.075, 0.032, 0.42), m.primary);
+  topStrap.position.set(0, 0.145, -0.14);
+  visorGroup.add(rearHalo, rearDial, topStrap);
 
-  const topStrap = new THREE.Mesh(new THREE.BoxGeometry(0.065, 0.028, 0.32), m.primary);
-  topStrap.position.set(0, 0.125, -0.12);
-  visorGroup.add(topStrap);
-
-  // Crisp glowing floating holographic UI lines (no dark cone!)
+  // Floating glowing holographic UI bars when activated
   const holoBars: THREE.Mesh[] = [];
   for (let i = 0; i < 4; i++) {
-    const bar = new THREE.Mesh(new THREE.BoxGeometry(0.30 - (i % 2) * 0.08, 0.026, 0.02), m.emissive);
-    bar.position.set(0, 0.24 + i * 0.095, 0.10);
+    const bar = new THREE.Mesh(new THREE.BoxGeometry(0.32 - (i % 2) * 0.08, 0.026, 0.02), m.emissive);
+    bar.position.set(0, 0.24 + i * 0.095, 0.12);
     bar.visible = false;
     holoBars.push(bar);
     visorGroup.add(bar);
   }
 
-  // Twin unmistakable 6-DoF VR Tracking-Ring Controllers flanking left & right on angled stands!
+  // Twin unmistakable 6-DoF VR Tracking-Ring Controllers flanking left & right
   const controllers: THREE.Group[] = [];
   for (const side of [-1, 1]) {
     const ctrl = new THREE.Group();
-    ctrl.position.set(side * 0.34, 0.24, 0.10);
+    ctrl.position.set(side * 0.36, 0.24, 0.12);
 
     const gripHandle = new THREE.Mesh(new THREE.CylinderGeometry(0.032, 0.038, 0.22, 8), m.dark);
-    gripHandle.rotation.x = 0.38;
+    gripHandle.rotation.x = 0.40;
     ctrl.add(gripHandle);
 
-    const thumbPad = new THREE.Mesh(new THREE.CylinderGeometry(0.048, 0.042, 0.04, 8), m.primary);
-    thumbPad.position.set(0, 0.095, 0.035);
-    thumbPad.rotation.x = 0.38;
+    const thumbPad = new THREE.Mesh(new THREE.CylinderGeometry(0.052, 0.044, 0.042, 8), m.primary);
+    thumbPad.position.set(0, 0.095, 0.038);
+    thumbPad.rotation.x = 0.40;
     ctrl.add(thumbPad);
 
-    // Iconic wide bright-gold VR tracking halo ring!
-    const ring = new THREE.Mesh(new THREE.TorusGeometry(0.095, 0.022, 8, 18), m.light);
-    ring.position.set(0, 0.14, 0.05);
+    const ring = new THREE.Mesh(new THREE.TorusGeometry(0.10, 0.022, 8, 18), m.light);
+    ring.position.set(0, 0.145, 0.055);
     ring.rotation.x = 0.72;
     ctrl.add(ring);
 
     const ledDot = new THREE.Mesh(new THREE.BoxGeometry(0.036, 0.036, 0.036), m.emissive);
-    ledDot.position.set(0, 0.11, 0.085);
+    ledDot.position.set(0, 0.115, 0.09);
     ctrl.add(ledDot);
 
     dockGroup.add(ctrl);
@@ -1140,9 +1240,10 @@ export function createVrRig(baseMats: PaletteMaterials): AnimatedHardware {
       const active = pose.amount;
       const hoverLift = hovered && active < 0.05 ? 0.05 : 0;
 
-      // Levitate VR visor & tilt teleop controllers into active operator grip
-      visorGroup.position.y = 0.44 + active * 0.22 + hoverLift + (active > 0.1 ? Math.sin(t * 2.8) * 0.025 : 0);
-      visorGroup.rotation.x = -active * 0.12;
+      // Levitate VR visor & turn gently toward viewer on activation!
+      visorGroup.position.y = 0.56 + active * 0.18 + hoverLift + (active > 0.1 ? Math.sin(t * 2.8) * 0.025 : 0);
+      visorGroup.rotation.y = lerp(-0.48, 0, active);
+      visorGroup.rotation.x = -active * 0.10;
 
       controllers.forEach((ctrl, idx) => {
         const side = idx === 0 ? -1 : 1;
