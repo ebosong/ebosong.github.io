@@ -189,7 +189,7 @@ export function createSensorRig(baseMats: PaletteMaterials): AnimatedHardware {
   const buildArm = (side: number): HumanoidArm => {
     const shoulder = new THREE.Group();
     shoulder.position.set(side * 0.245, 0.25, 0);
-    shoulder.rotation.order = 'ZYX';
+    shoulder.rotation.order = 'XYZ';
 
     const shCap = new THREE.Mesh(new THREE.SphereGeometry(0.068, 8, 8), m.light);
     shoulder.add(shCap);
@@ -288,25 +288,30 @@ export function createSensorRig(baseMats: PaletteMaterials): AnimatedHardware {
       });
 
       // 2. Torso counter-twist & dynamic balance pitch
-      const waveCycle = w > 0.65 ? Math.sin(t * 6.2) * clamp((w - 0.65) / 0.35) : 0;
-      waistGroup.rotation.y = w * 0.16 - waveCycle * 0.04;
-      waistGroup.rotation.z = -comShiftX * 0.55 - waveCycle * 0.025;
+      // During 'activate' (right after hold completes!), perform an energetic joyful 2-cycle greeting wave before About Me opens!
+      const isActivating = pose.mode === 'activate';
+      const waveAmp = isActivating ? clamp((w - 0.35) / 0.35) : w > 0.65 ? clamp((w - 0.65) / 0.35) * 0.65 : 0;
+      const waveFreq = isActivating ? 9.5 : 5.2;
+      const waveCycle = Math.sin(t * waveFreq) * waveAmp;
+      waistGroup.rotation.y = w * 0.12 - waveCycle * 0.035;
+      waistGroup.rotation.z = -comShiftX * 0.55 - waveCycle * 0.02;
       waistGroup.rotation.x = lerp(0.06, -0.02, w);
 
-      // 3. Right Arm (-1): dynamic 2nd-order raise & greeting wave with natural proximal-to-distal inertia lag!
-      const shPitchT = lerp(-0.12, -2.25, w);     // Raise upper arm forward & up
-      const shRollT = lerp(-0.10, -0.58, w) + waveCycle * 0.14; // Open elbow outward to greet
-      const elbowT = lerp(-0.26, -0.82, w) + waveCycle * 0.24;  // Bent forearm waving cleanly
-      const waveT = waveCycle * 0.32;
+      // 3. Right Arm (-1): WIDE SIDE-OPEN hello wave (arm abducts cleanly outward to -X, forearm vertical — NEVER blocks face!)
+      const shPitchT = lerp(-0.10, -0.24, w);                      // Slight friendly forward angle toward viewer
+      const shRollT = lerp(-0.10, -2.14, w) + waveCycle * 0.08;    // Abduct upper arm wide outward & up (-123°)
+      const elbowT = lerp(-0.08, -0.68, w) + waveCycle * 0.32;     // Forearm vertical beside head, waving cleanly side-to-side!
+      const waveT = waveCycle * 0.36;
 
-      [dyn.shPitch, dyn.shPitchV] = stepSpring(dyn.shPitch, dyn.shPitchV, shPitchT, 10.5, 0.80, dt);
-      [dyn.shRoll, dyn.shRollV] = stepSpring(dyn.shRoll, dyn.shRollV, shRollT, 9.5, 0.82, dt);
-      [dyn.elbow, dyn.elbowV] = stepSpring(dyn.elbow, dyn.elbowV, elbowT, 12.0, 0.78, dt);
-      [dyn.wave, dyn.waveV] = stepSpring(dyn.wave, dyn.waveV, waveT, 15.0, 0.72, dt);
+      [dyn.shPitch, dyn.shPitchV] = stepSpring(dyn.shPitch, dyn.shPitchV, shPitchT, 11.0, 0.80, dt);
+      [dyn.shRoll, dyn.shRollV] = stepSpring(dyn.shRoll, dyn.shRollV, shRollT, 10.5, 0.80, dt);
+      [dyn.elbow, dyn.elbowV] = stepSpring(dyn.elbow, dyn.elbowV, elbowT, 13.0, 0.76, dt);
+      [dyn.wave, dyn.waveV] = stepSpring(dyn.wave, dyn.waveV, waveT, 16.0, 0.70, dt);
 
       rightArm.shoulder.rotation.x = dyn.shPitch;
       rightArm.shoulder.rotation.z = dyn.shRoll;
-      rightArm.elbow.rotation.x = dyn.elbow;
+      rightArm.elbow.rotation.x = lerp(-0.22, -0.14, w);
+      rightArm.elbow.rotation.z = dyn.elbow;
       rightArm.wrist.rotation.z = dyn.wave;
 
       // 4. Left Arm (+1): angular-momentum counter-balance posture!
@@ -1110,125 +1115,140 @@ export function createDualArm(baseMats: PaletteMaterials): AnimatedHardware {
 }
 
 /**
- * 4. BLOGS & NOTES — Unmistakable 3/4-Profile VR Headset (Apple Vision Pro / Quest 3 style) + Twin Halo Controllers
+ * 4. BLOGS & NOTES — Illuminated Lab Research Desk: Open Codex Notebook + Articulated Architect Lamp + Retro Terminal
  */
 export function createVrRig(baseMats: PaletteMaterials): AnimatedHardware {
   const m = cloneMaterials(baseMats);
   const root = new THREE.Group();
 
-  // Clean exhibition plinth oriented at Math.PI / 4
-  const dockGroup = new THREE.Group();
-  dockGroup.rotation.y = Math.PI / 4;
-  root.add(dockGroup);
+  const deskGroup = new THREE.Group();
+  deskGroup.rotation.y = Math.PI / 4; // Clean isometric studio desk orientation
+  root.add(deskGroup);
 
-  const dockBase = new THREE.Mesh(new THREE.BoxGeometry(0.92, 0.08, 0.56), m.mid);
-  dockBase.position.y = 0.04;
-  const dockTop = new THREE.Mesh(new THREE.BoxGeometry(0.88, 0.03, 0.52), m.primary);
-  dockTop.position.y = 0.095;
-  dockGroup.add(dockBase, dockTop);
+  // Sturdy black-and-gold studio research desk
+  const tableTop = new THREE.Mesh(new THREE.BoxGeometry(0.92, 0.06, 0.58), m.primary);
+  tableTop.position.y = 0.40;
+  const tableTrim = new THREE.Mesh(new THREE.BoxGeometry(0.94, 0.022, 0.60), m.light);
+  tableTrim.position.y = 0.435;
+  const deskMat = new THREE.Mesh(new THREE.BoxGeometry(0.76, 0.012, 0.44), m.dark);
+  deskMat.position.set(0.02, 0.45, 0.02);
+  deskGroup.add(tableTop, tableTrim, deskMat);
 
-  // Sleek tall sculptural T-stand holding the VR headset cleanly elevated so its full profile pops!
-  const standBase = new THREE.Mesh(new THREE.CylinderGeometry(0.11, 0.14, 0.05, 8), m.dark);
-  standBase.position.set(-0.04, 0.135, -0.02);
-  const standNeck = new THREE.Mesh(new THREE.CylinderGeometry(0.045, 0.055, 0.34, 8), m.mid);
-  standNeck.position.set(-0.04, 0.31, -0.02);
-  dockGroup.add(standBase, standNeck);
+  for (const lx of [-0.40, 0.40]) {
+    for (const lz of [-0.23, 0.23]) {
+      const leg = new THREE.Mesh(new THREE.BoxGeometry(0.055, 0.40, 0.055), m.mid);
+      leg.position.set(lx, 0.20, lz);
+      deskGroup.add(leg);
+    }
+  }
+  const modestyBar = new THREE.Mesh(new THREE.BoxGeometry(0.78, 0.04, 0.04), m.dark);
+  modestyBar.position.set(0, 0.16, -0.22);
+  deskGroup.add(modestyBar);
 
-  // Classic 3/4 Product-Hero VR Headset angle (-0.52 rad from camera front!) so BOTH the ski-goggle visor
-  // (with sculpted nose-bridge cutout + twin glowing eyes!) AND the rigid white-gold side temple strap + rear dial read instantly!
-  const visorGroup = new THREE.Group();
-  visorGroup.position.set(-0.04, 0.56, 0.02);
-  visorGroup.rotation.y = -0.48;
-  dockGroup.add(visorGroup);
+  // Compact Retro-Futuristic Lab Terminal Monitor on back-left of desk
+  const monGroup = new THREE.Group();
+  monGroup.position.set(-0.22, 0.46, -0.10);
+  monGroup.rotation.y = 0.22;
+  deskGroup.add(monGroup);
 
-  // Sculpted ski-goggle front visor built with TWO lower cheek lobes + carved nose-bridge notch in the middle!
-  const visorTop = new THREE.Mesh(new THREE.BoxGeometry(0.52, 0.13, 0.18), m.light);
-  visorTop.position.set(0, 0.055, 0.05);
-  const visorCheekL = new THREE.Mesh(new THREE.BoxGeometry(0.19, 0.095, 0.18), m.light);
-  visorCheekL.position.set(-0.165, -0.055, 0.05);
-  const visorCheekR = new THREE.Mesh(new THREE.BoxGeometry(0.19, 0.095, 0.18), m.light);
-  visorCheekR.position.set(0.165, -0.055, 0.05);
-  visorGroup.add(visorTop, visorCheekL, visorCheekR);
+  const monStand = new THREE.Mesh(new THREE.BoxGeometry(0.14, 0.07, 0.12), m.mid);
+  monStand.position.y = 0.035;
+  const monBody = new THREE.Mesh(new THREE.BoxGeometry(0.32, 0.24, 0.22), m.light);
+  monBody.position.y = 0.19;
+  const monScreen = new THREE.Mesh(new THREE.BoxGeometry(0.25, 0.17, 0.03), m.dark);
+  monScreen.position.set(0, 0.195, 0.105);
+  monGroup.add(monStand, monBody, monScreen);
 
-  // Glossy dark curved ski-goggle front glass + bright twin binocular optical lens rings inside!
-  const glassTop = new THREE.Mesh(new THREE.BoxGeometry(0.46, 0.11, 0.04), m.dark);
-  glassTop.position.set(0, 0.05, 0.145);
-  const glassL = new THREE.Mesh(new THREE.BoxGeometry(0.16, 0.075, 0.04), m.dark);
-  glassL.position.set(-0.15, -0.04, 0.145);
-  const glassR = new THREE.Mesh(new THREE.BoxGeometry(0.16, 0.075, 0.04), m.dark);
-  glassR.position.set(0.15, -0.04, 0.145);
-  visorGroup.add(glassTop, glassL, glassR);
-
-  // Twin unmistakable glowing VR binocular optical lenses visible on the dark ski-goggle visor!
-  for (const ex of [-0.125, 0.125]) {
-    const lensRing = new THREE.Mesh(new THREE.TorusGeometry(0.052, 0.015, 6, 12), m.emissive);
-    lensRing.position.set(ex, 0.015, 0.168);
-    visorGroup.add(lensRing);
+  const termLines: THREE.Mesh[] = [];
+  for (let i = 0; i < 3; i++) {
+    const ln = new THREE.Mesh(new THREE.BoxGeometry(0.16 - i * 0.03, 0.022, 0.018), m.emissive);
+    ln.position.set(-0.02, 0.235 - i * 0.042, 0.122);
+    termLines.push(ln);
+    monGroup.add(ln);
   }
 
-  // Dark plush facial interface cushion behind the gold goggle shell
-  const cushion = new THREE.Mesh(new THREE.BoxGeometry(0.46, 0.18, 0.08), m.dark);
-  cushion.position.set(0, 0.02, -0.06);
-  visorGroup.add(cushion);
+  // Mini mechanical keyboard in front of monitor
+  const kb = new THREE.Mesh(new THREE.BoxGeometry(0.28, 0.026, 0.11), m.mid);
+  kb.position.set(-0.20, 0.465, 0.14);
+  kb.rotation.y = 0.15;
+  deskGroup.add(kb);
 
-  // Unmistakable rigid white-gold side temple arms + curved rear halo strap + rear tension dial + arching top strap!
-  for (const sx of [-0.255, 0.255]) {
-    const temple = new THREE.Mesh(new THREE.BoxGeometry(0.042, 0.065, 0.36), m.light);
-    temple.position.set(sx, 0.02, -0.14);
-    const hinge = new THREE.Mesh(new THREE.CylinderGeometry(0.036, 0.036, 0.05, 8), m.primary);
-    hinge.rotation.z = Math.PI / 2;
-    hinge.position.set(sx, 0.02, 0.01);
-    visorGroup.add(temple, hinge);
+  // Iconic Articulated Architect Desk Lamp arching cleanly over the open notebook!
+  const lampGroup = new THREE.Group();
+  lampGroup.position.set(0.34, 0.455, -0.18);
+  deskGroup.add(lampGroup);
+
+  const lampBase = new THREE.Mesh(new THREE.CylinderGeometry(0.085, 0.10, 0.045, 8), m.dark);
+  lampBase.position.y = 0.022;
+  const armLow = new THREE.Mesh(new THREE.BoxGeometry(0.032, 0.30, 0.032), m.light);
+  armLow.position.set(0.04, 0.17, -0.02);
+  armLow.rotation.z = -0.26;
+  const lampElbow = new THREE.Mesh(new THREE.SphereGeometry(0.034, 6, 6), m.dark);
+  lampElbow.position.set(0.08, 0.31, -0.02);
+  const armTop = new THREE.Mesh(new THREE.BoxGeometry(0.030, 0.28, 0.030), m.light);
+  armTop.position.set(-0.03, 0.39, 0.05);
+  armTop.rotation.z = 0.85;
+  armTop.rotation.x = 0.42;
+
+  const shadeGroup = new THREE.Group();
+  shadeGroup.position.set(-0.14, 0.46, 0.14);
+  shadeGroup.rotation.z = 0.38;
+  shadeGroup.rotation.x = 0.25;
+  const shade = new THREE.Mesh(new THREE.ConeGeometry(0.11, 0.13, 8), m.primary);
+  const bulb = new THREE.Mesh(new THREE.SphereGeometry(0.042, 6, 6), m.emissive);
+  bulb.position.y = -0.045;
+  shadeGroup.add(shade, bulb);
+  lampGroup.add(lampBase, armLow, lampElbow, armTop, shadeGroup);
+
+  // Centerpiece Open Illuminated Research Notebook / Codex (pages flip & levitate on scroll/double-click!)
+  const bookGroup = new THREE.Group();
+  bookGroup.position.set(0.16, 0.47, 0.09);
+  bookGroup.rotation.y = -0.14;
+  deskGroup.add(bookGroup);
+
+  const coverL = new THREE.Mesh(new THREE.BoxGeometry(0.20, 0.022, 0.28), m.primary);
+  coverL.position.set(-0.105, 0, 0);
+  const coverR = new THREE.Mesh(new THREE.BoxGeometry(0.20, 0.022, 0.28), m.primary);
+  coverR.position.set(0.105, 0, 0);
+  const spine = new THREE.Mesh(new THREE.BoxGeometry(0.04, 0.028, 0.29), m.dark);
+  bookGroup.add(coverL, coverR, spine);
+
+  const pageL = new THREE.Mesh(new THREE.BoxGeometry(0.175, 0.022, 0.25), m.light);
+  pageL.position.set(-0.098, 0.018, 0);
+  const pageR = new THREE.Mesh(new THREE.BoxGeometry(0.175, 0.022, 0.25), m.light);
+  pageR.position.set(0.098, 0.018, 0);
+  bookGroup.add(pageL, pageR);
+
+  // Crisp dark-ink lines printed on open notebook pages + glowing bookmark ribbon
+  for (let i = 0; i < 3; i++) {
+    const inkL = new THREE.Mesh(new THREE.BoxGeometry(0.12, 0.008, 0.022), m.dark);
+    inkL.position.set(-0.098, 0.032, -0.07 + i * 0.065);
+    const inkR = new THREE.Mesh(new THREE.BoxGeometry(0.12, 0.008, 0.022), m.dark);
+    inkR.position.set(0.098, 0.032, -0.07 + i * 0.065);
+    bookGroup.add(inkL, inkR);
   }
-  const rearHalo = new THREE.Mesh(new THREE.BoxGeometry(0.46, 0.11, 0.065), m.light);
-  rearHalo.position.set(0, 0.02, -0.34);
-  const rearDial = new THREE.Mesh(new THREE.CylinderGeometry(0.045, 0.045, 0.045, 8), m.dark);
-  rearDial.rotation.x = Math.PI / 2;
-  rearDial.position.set(0, 0.02, -0.385);
-  const topStrap = new THREE.Mesh(new THREE.BoxGeometry(0.075, 0.032, 0.42), m.primary);
-  topStrap.position.set(0, 0.145, -0.14);
-  visorGroup.add(rearHalo, rearDial, topStrap);
 
-  // Floating glowing holographic UI bars when activated
+  // Animated flipping page pivot hinged cleanly at the book spine!
+  const flipPagePivot = new THREE.Group();
+  flipPagePivot.position.set(0, 0.032, 0);
+  const flipSheet = new THREE.Mesh(new THREE.BoxGeometry(0.17, 0.012, 0.245), m.emissive);
+  flipSheet.position.set(0.088, 0, 0);
+  flipPagePivot.add(flipSheet);
+  bookGroup.add(flipPagePivot);
+
+  // Floating golden holographic note bars rising gently from the open notebook when activated
   const holoBars: THREE.Mesh[] = [];
   for (let i = 0; i < 4; i++) {
-    const bar = new THREE.Mesh(new THREE.BoxGeometry(0.32 - (i % 2) * 0.08, 0.026, 0.02), m.emissive);
-    bar.position.set(0, 0.24 + i * 0.095, 0.12);
+    const bar = new THREE.Mesh(new THREE.BoxGeometry(0.24 - (i % 2) * 0.06, 0.022, 0.02), m.emissive);
+    bar.position.set(0, 0.18 + i * 0.09, 0);
     bar.visible = false;
     holoBars.push(bar);
-    visorGroup.add(bar);
-  }
-
-  // Twin unmistakable 6-DoF VR Tracking-Ring Controllers flanking left & right
-  const controllers: THREE.Group[] = [];
-  for (const side of [-1, 1]) {
-    const ctrl = new THREE.Group();
-    ctrl.position.set(side * 0.36, 0.24, 0.12);
-
-    const gripHandle = new THREE.Mesh(new THREE.CylinderGeometry(0.032, 0.038, 0.22, 8), m.dark);
-    gripHandle.rotation.x = 0.40;
-    ctrl.add(gripHandle);
-
-    const thumbPad = new THREE.Mesh(new THREE.CylinderGeometry(0.052, 0.044, 0.042, 8), m.primary);
-    thumbPad.position.set(0, 0.095, 0.038);
-    thumbPad.rotation.x = 0.40;
-    ctrl.add(thumbPad);
-
-    const ring = new THREE.Mesh(new THREE.TorusGeometry(0.10, 0.022, 8, 18), m.light);
-    ring.position.set(0, 0.145, 0.055);
-    ring.rotation.x = 0.72;
-    ctrl.add(ring);
-
-    const ledDot = new THREE.Mesh(new THREE.BoxGeometry(0.036, 0.036, 0.036), m.emissive);
-    ledDot.position.set(0, 0.115, 0.09);
-    ctrl.add(ledDot);
-
-    dockGroup.add(ctrl);
-    controllers.push(ctrl);
+    bookGroup.add(bar);
   }
 
   enableShadows(root, true, true);
   holoBars.forEach(b => { b.castShadow = false; });
+  bulb.castShadow = false;
 
   const setHover = createHoverHelper(root);
   return {
@@ -1238,25 +1258,32 @@ export function createVrRig(baseMats: PaletteMaterials): AnimatedHardware {
       setHover(hovered);
       const t = pose.time * 0.001;
       const active = pose.amount;
-      const hoverLift = hovered && active < 0.05 ? 0.05 : 0;
+      const hoverLift = hovered && active < 0.05 ? 0.035 : 0;
 
-      // Levitate VR visor & turn gently toward viewer on activation!
-      visorGroup.position.y = 0.56 + active * 0.18 + hoverLift + (active > 0.1 ? Math.sin(t * 2.8) * 0.025 : 0);
-      visorGroup.rotation.y = lerp(-0.48, 0, active);
-      visorGroup.rotation.x = -active * 0.10;
+      // Levitate & tilt open notebook toward the reader while flipping pages smoothly!
+      bookGroup.position.y = 0.47 + active * 0.20 + hoverLift + (active > 0.1 ? Math.sin(t * 2.6) * 0.02 : 0);
+      bookGroup.rotation.x = active * 0.28;
+      const flipAngle = active > 0.05
+        ? ((t * 1.4) % 1) * Math.PI
+        : hovered
+          ? Math.sin(t * 3.5) * 0.45 + 0.45
+          : 0.12;
+      flipPagePivot.rotation.z = flipAngle;
 
-      controllers.forEach((ctrl, idx) => {
-        const side = idx === 0 ? -1 : 1;
-        ctrl.position.y = 0.24 + active * 0.16 + hoverLift * 0.8 + (active > 0.1 ? Math.sin(t * 3.1 + idx) * 0.02 : 0);
-        ctrl.rotation.z = side * (-0.18 + active * 0.34);
-        ctrl.rotation.x = -active * 0.32;
+      // Desk lamp nods subtly toward the levitating book & glows brightly
+      shadeGroup.rotation.z = 0.38 - active * 0.28;
+      bulb.scale.setScalar(active > 0.1 || hovered ? 1.25 : 0.9);
+
+      // Terminal text bars pulse cleanly like scrolling research logs
+      termLines.forEach((ln, i) => {
+        ln.scale.x = active > 0.1 || hovered ? 0.55 + Math.abs(Math.sin(t * 5 + i * 1.3)) * 0.55 : 1;
       });
 
-      const showHolo = active > 0.2;
+      const showHolo = active > 0.18;
       holoBars.forEach((bar, i) => {
         bar.visible = showHolo;
         if (showHolo) {
-          bar.position.y = 0.22 + ((t * 0.28 + i * 0.25) % 1) * 0.40;
+          bar.position.y = 0.14 + ((t * 0.30 + i * 0.25) % 1) * 0.38;
         }
       });
     },

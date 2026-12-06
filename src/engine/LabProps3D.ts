@@ -381,8 +381,9 @@ function createShelfProp(base: PaletteMaterials): AnimatedLabProp {
     curlV: number;
     abduct: number;
   }
+  // Thumb is on +X (right side), so left-to-right order is anatomically: Pinky (0), Ring (1), Middle (2), Index (3)!
   const fingers: ArticulatedFinger[] = [];
-  const fingerLens = [0.23, 0.27, 0.25, 0.20];
+  const fingerLens = [0.19, 0.24, 0.27, 0.24];
   for (let f = 0; f < 4; f++) {
     const len = fingerLens[f];
     const l1 = len * 0.44;
@@ -446,10 +447,12 @@ function createShelfProp(base: PaletteMaterials): AnimatedLabProp {
   const setHover = createHoverSetter(root);
 
   // Anatomical tendon curl factor (0 = straight open, 1 = tightly curled into palm across MCP+PIP+DIP!)
+  // Finger indices: 0 = Pinky (-X), 1 = Ring, 2 = Middle, 3 = Index (+X, right beside thumb!)
+  // Positive Z rotation tilts finger LEFT (-X); negative Z rotation tilts finger RIGHT (+X).
   const poseTargets = [
-    { curls: [1.0, 1.0, 1.0, 1.0], abd: [0, 0, 0, 0], thumbOpp: 1.0 },           // Rock ✊ (tight fist!)
-    { curls: [0.06, 0.05, 0.06, 0.08], abd: [0.14, 0.05, -0.05, -0.14], thumbOpp: 0.0 }, // Paper ✋ (natural open fan)
-    { curls: [0.04, 0.04, 1.0, 1.0], abd: [0.22, -0.16, 0, 0], thumbOpp: 0.88 }, // Scissors ✌ (V-spread + curled ring/pinky)
+    { curls: [1.0, 1.0, 1.0, 1.0], abd: [0, 0, 0, 0], thumbOpp: 1.0 },                  // Rock ✊ (all 4 curled + thumb locked over)
+    { curls: [0.06, 0.05, 0.05, 0.06], abd: [0.16, 0.05, -0.05, -0.16], thumbOpp: 0.0 }, // Paper ✋ (natural open fan)
+    { curls: [1.0, 1.0, 0.03, 0.03], abd: [0, 0, 0.18, -0.22], thumbOpp: 0.86 },         // Scissors ✌ (Middle + Index V-spread; Pinky + Ring curled!)
   ];
 
   let thumbOpp = 0;

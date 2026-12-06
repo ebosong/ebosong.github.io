@@ -1,7 +1,7 @@
 import type { EntityId } from '../types/schema';
 import { clamp, easeOutCubic, lerp } from './constants';
 
-export const ACTIVATE_MS: Record<EntityId, number> = { about: 580, publications: 620, projects: 700, notes: 600, contact: 560 };
+export const ACTIVATE_MS: Record<EntityId, number> = { about: 1050, publications: 620, projects: 700, notes: 600, contact: 560 };
 export const RETURN_MS: Record<EntityId, number> = { about: 360, publications: 380, projects: 440, notes: 360, contact: 340 };
 export type ActionMode = 'idle' | 'hover' | 'activate' | 'hold' | 'return';
 export interface Pose {

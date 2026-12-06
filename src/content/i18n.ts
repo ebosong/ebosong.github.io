@@ -10,11 +10,11 @@ export const labels: Record<EntityId, LocalizedText> = {
 
 // 5 completely distinct physical interaction gestures (zero plain single-clicks!)
 export const gestureHints: Record<HardwareId, LocalizedText> = {
-  sensor: { en: 'HOLD TO WAKE', zh: '长按唤醒互动' },
+  sensor: { en: 'HOLD TO WAVE', zh: '长按挥手打招呼' },
   gpu: { en: 'PULL BLADE ↘', zh: '向右下拉出刀片 ↘' },
   dog: { en: 'CLICK TO PET', zh: '点击互动' },
   arms: { en: 'DRAG UP ↑ TO GRASP', zh: '向上拉取方块 ↑' },
-  vr: { en: 'SCROLL / 2× CLICK', zh: '滚轮推近 / 双击' },
+  vr: { en: 'SCROLL / 2× CLICK', zh: '滚轮翻页 / 双击阅读' },
   flag: { en: 'TAP 3× TO HOIST', zh: '连点 3 次升旗' },
 };
 
@@ -22,7 +22,7 @@ export const returnHints: Record<EntityId, LocalizedText> = {
   about: { en: 'Return humanoid to standby', zh: '返回实验室待机' },
   publications: { en: 'Dock compute node to go back', zh: '推回节点返回' },
   projects: { en: 'Release grasp to go back', zh: '松开夹爪复位返回' },
-  notes: { en: 'Exit VR POV to go back', zh: '摘下头显返回' },
+  notes: { en: 'Close lab notebook to go back', zh: '合上实验笔记返回' },
   contact: { en: 'Clear waypoint to go back', zh: '收回航点返回' },
 };
 

@@ -332,7 +332,11 @@ export class LabBoardEngine {
 
   private focusCamera(id: EntityId): void {
     const center = CENTERS[id];
-    const fraction = window.innerWidth <= 700 ? 0.25 : 0.27;
+    // Give the tall Humanoid robot ('about') extra top headroom so its helmet sits well below the return bar!
+    const fraction =
+      id === 'about'
+        ? (window.innerWidth <= 700 ? 0.31 : 0.365)
+        : (window.innerWidth <= 700 ? 0.25 : 0.28);
     const to = {
       x: (center.gx - center.gy) * (TILE_W / 2),
       y: (center.gx + center.gy) * (TILE_H / 2) + this.board.height * (0.5 - fraction),
@@ -1334,7 +1338,7 @@ export class LabBoardEngine {
       about: -108,
       publications: -98,
       projects: -94,
-      notes: -76,
+      notes: -70,
       contact: -98,
     };
 

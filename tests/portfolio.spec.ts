@@ -60,6 +60,7 @@ test('all 5 hardware entities respond to distinct gestures and outer wings requi
   await page.mouse.up();
   await expect(page).toHaveURL(/#\/en\/about$/);
   await expect(page.locator('#rotulo')).toBeVisible();
+  await page.screenshot({ path: 'test-results/about-humanoid.png', animations: 'disabled' });
   await page.keyboard.press('Escape'); await boardIdle(page);
 
   // 2. Pan up to Publications (GPU Compute Rack at 384, 320): Pull blade out ↘
