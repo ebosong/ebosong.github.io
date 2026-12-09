@@ -121,6 +121,7 @@ test('all hardware sections render resume content and keep publications empty', 
   await expect(page.locator('#rotulo')).toContainText('UESTC');
   await expect(page.locator('#rotulo')).toContainText('3.99/4.0');
   await expect(page.getByRole('button', { name: 'Download CV (PDF)' })).toHaveCount(0);
+  await expect(page.getByRole('button', { name: 'View Publications →' })).toBeVisible();
   await page.keyboard.press('Escape'); await boardIdle(page);
   await openSection(page, 'Blogs & Notes');
   await expect(page.locator('#rotulo .empty-state')).toHaveText('No notes published yet.');

@@ -106,20 +106,16 @@ export function RotuloPanel({ entity, locale, audio, onArticle, onSection, onBib
                 ))}
               </ol>
             )}
-            {(profile.cvUrl || publications.length > 0) && (
-              <div className="about-actions">
-                {profile.cvUrl && (
-                  <button type="button" className="pixel-button" onClick={downloadCv}>
-                    {ui.cv[locale]}
-                  </button>
-                )}
-                {publications.length > 0 && (
-                  <button type="button" className="text-button" onClick={() => onSection('publications')}>
-                    {ui.papers[locale]}
-                  </button>
-                )}
-              </div>
-            )}
+            <div className="about-actions">
+              {profile.cvUrl && (
+                <button type="button" className="pixel-button" onClick={downloadCv}>
+                  {ui.cv[locale]}
+                </button>
+              )}
+              <button type="button" className="text-button" onClick={() => onSection('publications')}>
+                {ui.papers[locale]}
+              </button>
+            </div>
           </>
         ) : (
           <p className="empty-state">{ui.emptyAbout[locale]}</p>
