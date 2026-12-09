@@ -17,7 +17,7 @@ export default defineConfig({
           ? `<h2>About Me</h2>${profile.description.en.trim() ? `<p>${escape(profile.description.en)}</p>` : ''}${profile.affiliation.en.trim() ? `<p>${escape(profile.affiliation.en)}</p>` : ''}`
           : '',
         publications.length > 0
-          ? `<h2>Publications</h2><ul>${publications.map(p => `<li>${escape(p.title.en)} — ${escape(p.venue)} ${p.year}</li>`).join('')}</ul>`
+          ? `<h2>Publications</h2><ul>${publications.map(p => `<li>${escape(p.title.en)} — ${p.venue === 'Under Review' ? 'Under Review' : `${escape(p.venue)} ${p.year}`}</li>`).join('')}</ul>`
           : '',
         projects.length > 0
           ? `<h2>Projects</h2>${projects.map(p => `<p>${escape(p.title.en)}: ${escape(p.tagline.en)}</p>`).join('')}`

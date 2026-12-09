@@ -93,7 +93,7 @@ test('all 5 hardware entities respond to distinct gestures and outer wings requi
   await page.mouse.up();
   await expect(page).toHaveURL(/#\/en\/projects$/);
   await expect(page.locator('#board-canvas')).toHaveAttribute('data-phase', 'ENTITY_ACTIVE');
-  await expect(page.locator('#rotulo .empty-state')).toHaveText('No projects added yet.');
+  await expect(page.locator('#rotulo .project-list > li')).toHaveCount(3);
   await page.screenshot({ path: 'test-results/projects-arms.png', animations: 'disabled' });
   await page.keyboard.press('Escape'); await boardIdle(page);
 
@@ -110,32 +110,50 @@ test('all 5 hardware entities respond to distinct gestures and outer wings requi
   await page.keyboard.press('Escape'); await boardIdle(page);
 });
 
-test('all hardware sections render clean empty states until content is added', async ({ page }) => {
+test('all hardware sections render resume content and respect peer-review anonymity', async ({ page, context }) => {
+  await context.grantPermissions(['clipboard-read', 'clipboard-write']);
   await page.goto('/');
   await openSection(page, 'Publications');
-  await expect(page.locator('#rotulo .empty-state')).toHaveText('No publications added yet.');
+  await expect(page.locator('#rotulo .entry-list > li')).toHaveCount(3);
+  const pubText = await page.locator('#rotulo').innerText();
+  expect(pubText).toContain('[UNDER REVIEW]');
+  expect(pubText).not.toMatch(/CVPR|T-PAMI|T-CSVT|180-3795-2020/i);
+  await expect(page.getByRole('button', { name: 'BibTeX', exact: true })).toHaveCount(0);
+  await page.getByRole('button', { name: 'Navigation', exact: true }).click();
+  await expect(page.locator('#rotulo .entry-list > li')).toHaveCount(1);
   await page.keyboard.press('Escape'); await boardIdle(page);
   await openSection(page, 'About Me');
-  await expect(page.locator('#rotulo .empty-state')).toHaveText('Bio & background coming soon.');
+  await expect(page.locator('#rotulo')).toContainText('UESTC');
+  await expect(page.locator('#rotulo')).toContainText('3.99/4.0');
   await expect(page.getByRole('button', { name: 'Download CV (PDF)' })).toHaveCount(0);
   await page.keyboard.press('Escape'); await boardIdle(page);
   await openSection(page, 'Blogs & Notes');
   await expect(page.locator('#rotulo .empty-state')).toHaveText('No notes published yet.');
   await page.keyboard.press('Escape'); await boardIdle(page);
   await openSection(page, 'Contact');
-  await expect(page.locator('#rotulo .empty-state')).toHaveText('Contact details coming soon.');
+  await page.getByRole('button', { name: 'yibo_song@std.uestc.edu.cn' }).click();
+  await expect(page.getByRole('status')).toHaveText('Copied!');
+  expect(await page.evaluate(() => navigator.clipboard.readText())).toBe('yibo_song@std.uestc.edu.cn');
 });
 
-test('language switch preserves active hardware and bilingual empty state', async ({ page }) => {
+test('language switch preserves project filter, active hardware and article', async ({ page }) => {
   await page.goto('/#/en/projects'); await expect(page.locator('#rotulo')).toBeVisible();
-  await expect(page.locator('#rotulo .empty-state')).toHaveText('No projects added yet.');
+  await page.getByRole('button', { name: 'VLA', exact: true }).click();
+  await expect(page.locator('#rotulo .project-list > li')).toHaveCount(2);
   await page.getByRole('button', { name: '中', exact: true }).click();
   await expect(page.locator('html')).toHaveAttribute('lang', 'zh');
   await expect(page).toHaveURL(/#\/zh\/projects$/);
-  await expect(page.locator('#rotulo .empty-state')).toHaveText('暂无项目记录，敬请期待。');
+  await expect(page.locator('#rotulo .project-list > li')).toHaveCount(2);
   await expect(page.locator('#board-canvas')).toHaveAttribute('data-phase', 'ENTITY_ACTIVE');
-  await page.reload(); await expect(page.locator('#rotulo')).toBeVisible();
-  await expect(page.locator('#rotulo .empty-state')).toHaveText('暂无项目记录，敬请期待。');
+  await page.getByRole('link', { name: '基于快慢脑 Harness 架构的多机协同智能摄影系统' }).click();
+  await expect(page.locator('#articulo')).toBeVisible();
+  await page.getByRole('button', { name: 'EN', exact: true }).click();
+  await expect(page).toHaveURL(/#\/en\/projects\/harness-multi-robot-cinematography$/);
+  await expect(page.locator('#article-title')).toHaveText('Fast-Slow Brain Harness Multi-Robot Cinematography System');
+  await expect(page.locator('#articulo')).toContainText('100 ms');
+  await page.screenshot({ path: 'test-results/desktop-reader.png' });
+  await page.reload(); await expect(page.locator('#articulo')).toBeVisible();
+  await page.keyboard.press('Escape'); await expect(page.locator('#rotulo')).toBeVisible();
   await page.keyboard.press('Escape'); await boardIdle(page);
 });
 

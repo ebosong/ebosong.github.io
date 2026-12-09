@@ -18,7 +18,7 @@ export function FallbackView({ locale, visible = false }: { locale: Locale; visi
       <section>
         <h2>{labels.publications[locale]}</h2>
         {publications.length > 0 ? (
-          <ul>{publications.map(p => <li key={p.id}>{p.title[locale]} — {p.venue} {p.year}</li>)}</ul>
+          <ul>{publications.map(p => <li key={p.id}>{p.title[locale]} — {p.venue === 'Under Review' ? (locale === 'en' ? 'Under Review' : '审稿中') : `${p.venue} ${p.year}`}</li>)}</ul>
         ) : (
           <p>{ui.emptyPublications[locale]}</p>
         )}

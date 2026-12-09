@@ -129,40 +129,54 @@ export function RotuloPanel({ entity, locale, audio, onArticle, onSection, onBib
       {entity === 'publications' && (
         filteredPublications.length > 0 ? (
           <ul className="entry-list spotlight-list">
-            {filteredPublications.map(p => (
-              <li key={p.id}>
-                <div className="entry-meta">
-                  <span>[{p.venue} {p.year}]</span>
-                  <span>{p.category === 'vla' ? 'VLA' : 'NAVIGATION'}</span>
-                </div>
-                <h2>
-                  <a href={articleLink(p.id)} onClick={event => selectArticle(event, p.id)}>
-                    <TypewriterBlock text={p.title[locale]} audio={audio} />
-                  </a>
-                </h2>
-                <p className="authors">
-                  {p.authors.map((author, i) => (
-                    <span key={author}>
-                      {i > 0 ? ', ' : ''}
-                      {author === p.highlightAuthor ? <strong>{author}</strong> : author}
-                    </span>
-                  ))}
-                </p>
-                <p className="entry-summary">{p.tldr[locale]}</p>
-                <div className="inline-links">
-                  {Object.entries(p.links)
-                    .filter(([, url]) => url)
-                    .map(([label, url]) => (
-                      <a key={label} href={url} target="_blank" rel="noreferrer">
-                        {label === 'arxiv' ? 'arXiv' : label === 'pdf' ? 'PDF' : label.charAt(0).toUpperCase() + label.slice(1)}
+            {filteredPublications.map(p => {
+              const externalLinks = Object.entries(p.links).filter(([, url]) => Boolean(url));
+              const hasBibtex = Boolean(p.bibtex.trim());
+              const venueBadge =
+                p.venue === 'Under Review'
+                  ? locale === 'en' ? '[UNDER REVIEW]' : '[审稿中]'
+                  : `[${p.venue} ${p.year}]`;
+              return (
+                <li key={p.id}>
+                  <div className="entry-meta">
+                    <span>{venueBadge}</span>
+                    <span>{p.category === 'vla' ? 'VLA' : 'NAVIGATION'}</span>
+                  </div>
+                  <h2>
+                    {p.detailMarkdown?.[locale] ? (
+                      <a href={articleLink(p.id)} onClick={event => selectArticle(event, p.id)}>
+                        <TypewriterBlock text={p.title[locale]} audio={audio} />
                       </a>
+                    ) : (
+                      <TypewriterBlock text={p.title[locale]} audio={audio} />
+                    )}
+                  </h2>
+                  <p className="authors">
+                    {p.authors.map((author, i) => (
+                      <span key={author}>
+                        {i > 0 ? ', ' : ''}
+                        {author === p.highlightAuthor ? <strong>{author}</strong> : author}
+                      </span>
                     ))}
-                  <button type="button" onClick={() => onBibtex(p)}>
-                    BibTeX
-                  </button>
-                </div>
-              </li>
-            ))}
+                  </p>
+                  <p className="entry-summary">{p.tldr[locale]}</p>
+                  {(externalLinks.length > 0 || hasBibtex) && (
+                    <div className="inline-links">
+                      {externalLinks.map(([label, url]) => (
+                        <a key={label} href={url} target="_blank" rel="noreferrer">
+                          {label === 'arxiv' ? 'arXiv' : label === 'pdf' ? 'PDF' : label.charAt(0).toUpperCase() + label.slice(1)}
+                        </a>
+                      ))}
+                      {hasBibtex && (
+                        <button type="button" onClick={() => onBibtex(p)}>
+                          BibTeX
+                        </button>
+                      )}
+                    </div>
+                  )}
+                </li>
+              );
+            })}
           </ul>
         ) : (
           <p className="empty-state">{ui.emptyPublications[locale]}</p>
@@ -181,15 +195,19 @@ export function RotuloPanel({ entity, locale, audio, onArticle, onSection, onBib
                   <div className="entry-meta">
                     <span>
                       {p.domain === 'vla'
-                        ? locale === 'en' ? 'VLA / MANIPULATION' : 'VLA / 双臂操作'
+                        ? locale === 'en' ? 'VLA / SYSTEMS' : 'VLA / 智能系统'
                         : locale === 'en' ? 'EMBODIED NAVIGATION' : '具身导航'}
                     </span>
                     <time>{p.year}</time>
                   </div>
                   <h2>
-                    <a href={articleLink(p.id)} onClick={event => selectArticle(event, p.id)}>
+                    {p.detailMarkdown?.[locale] ? (
+                      <a href={articleLink(p.id)} onClick={event => selectArticle(event, p.id)}>
+                        <TypewriterBlock text={p.title[locale]} audio={audio} />
+                      </a>
+                    ) : (
                       <TypewriterBlock text={p.title[locale]} audio={audio} />
-                    </a>
+                    )}
                   </h2>
                   <p className="entry-summary">
                     <TypewriterBlock text={p.tagline[locale]} audio={audio} />
