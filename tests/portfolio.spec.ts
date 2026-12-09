@@ -110,17 +110,12 @@ test('all 5 hardware entities respond to distinct gestures and outer wings requi
   await page.keyboard.press('Escape'); await boardIdle(page);
 });
 
-test('all hardware sections render resume content and respect peer-review anonymity', async ({ page, context }) => {
+test('all hardware sections render resume content and keep publications empty', async ({ page, context }) => {
   await context.grantPermissions(['clipboard-read', 'clipboard-write']);
   await page.goto('/');
   await openSection(page, 'Publications');
-  await expect(page.locator('#rotulo .entry-list > li')).toHaveCount(3);
-  const pubText = await page.locator('#rotulo').innerText();
-  expect(pubText).toContain('[UNDER REVIEW]');
-  expect(pubText).not.toMatch(/CVPR|T-PAMI|T-CSVT|180-3795-2020/i);
-  await expect(page.getByRole('button', { name: 'BibTeX', exact: true })).toHaveCount(0);
-  await page.getByRole('button', { name: 'Navigation', exact: true }).click();
-  await expect(page.locator('#rotulo .entry-list > li')).toHaveCount(1);
+  await expect(page.locator('#rotulo .empty-state')).toHaveText('No publications added yet.');
+  await expect(page.locator('#rotulo .entry-list')).toHaveCount(0);
   await page.keyboard.press('Escape'); await boardIdle(page);
   await openSection(page, 'About Me');
   await expect(page.locator('#rotulo')).toContainText('UESTC');

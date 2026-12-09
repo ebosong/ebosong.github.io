@@ -46,7 +46,7 @@ export const profile = {
       },
       place: {
         en: 'Closed-loop instruction-following benchmark design & CARLA evaluation',
-        zh: '闭环评测基准构建与 CARLA 仿真评测（论文在投）',
+        zh: '闭环评测基准构建与 CARLA 仿真评测',
       },
     },
     {
@@ -57,7 +57,7 @@ export const profile = {
       },
       place: {
         en: 'Object-relation representation integration & latent-space RL',
-        zh: '对象关系表示接入策略学习与稳定性分析（论文在投）',
+        zh: '对象关系表示接入策略学习与稳定性分析',
       },
     },
     {
@@ -68,7 +68,7 @@ export const profile = {
       },
       place: {
         en: 'Target location belief estimation & waypoint navigation execution',
-        zh: '目标位置概率分布建模与导航点计算实现（论文在投）',
+        zh: '目标位置概率分布建模与导航点计算实现',
       },
     },
   ] as TimelineItem[],
